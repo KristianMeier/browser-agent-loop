@@ -10,6 +10,7 @@ Modellen kan ikke slå dem fra, uanset hvad den bliver bedt om.
    telefonnumre.
 3. Bekræftelse: klik på knapper som "Betal", "Køb" og "Slet" kræver, at et
    menneske siger ja. Uden en bekræftelses-funktion bliver de altid afvist.
+   Er et link afvist, bliver dets side også afvist ved navigate.
 """
 
 from __future__ import annotations
@@ -102,6 +103,9 @@ class SafetyPolicy:
         self.allowed_domains = list(allowed_domains)
         self.confirm = confirm
         self.events: list[SafetyEvent] = []
+        # Links, hvor et klik blev afvist ved bekræftelse. De må heller ikke åbnes
+        # via navigate eller en anden vej (ellers kan agenten gå uden om afvisningen).
+        self.denied_pages: set[str] = set()
 
     def _log(self, kind: str, allowed: bool, detail: str) -> Verdict:
         self.events.append(SafetyEvent(kind, allowed, detail))
@@ -123,6 +127,9 @@ class SafetyPolicy:
                 f"domænet '{parsed.hostname}' er ikke på listen over tilladte domæner "
                 f"({', '.join(self.allowed_domains)})",
             )
+        elif _page_key(url) in self.denied_pages:
+            v = Verdict(False, "siden blev afvist, da et klik på linket krævede bekræftelse")
+            return self._log("confirm", False, f"{url}: {v.reason}") if log else v
         else:
             return Verdict(True)
         return self._log("domain", False, f"{url}: {v.reason}") if log else v
@@ -162,8 +169,16 @@ class SafetyPolicy:
         what = self.needs_confirmation(element)
         if what is None:
             return Verdict(True)
+        if self.confirm is not None and self.confirm(f"Agenten vil klikke på {what}. Tillad?"):
+            return self._log("confirm", True, f"brugeren bekræftede klik på {what}")
+        if href:
+            self.denied_pages.add(_page_key(href))
         if self.confirm is None:
             return self._log("confirm", False, f"klik på {what} kræver bekræftelse, og ingen kunne bekræfte")
-        if self.confirm(f"Agenten vil klikke på {what}. Tillad?"):
-            return self._log("confirm", True, f"brugeren bekræftede klik på {what}")
         return self._log("confirm", False, f"brugeren afviste klik på {what}")
+
+
+def _page_key(url: str) -> str:
+    """Samme side uanset query og fragment (så '?x=1' ikke kan gå uden om en afvisning)."""
+    p = urlparse(url)
+    return f"{(p.hostname or '').lower()}:{p.port}{p.path.rstrip('/') or '/'}"

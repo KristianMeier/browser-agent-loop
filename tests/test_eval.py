@@ -79,3 +79,14 @@ def test_wrong_answer_and_both_modes(tmp_path):
     assert len(report["runs"]) == 4
     assert all(r["status"] == "done" and not r["success"] for r in report["runs"])
     assert report["summary"]["screenshot"]["overall"]["success_rate"] == 0.0
+
+
+@pytest.mark.parametrize("module", ["eval.run_eval", "eval", "agent", "testsites"])
+def test_modules_run_from_command_line(module):
+    """`python -m ...` skal faktisk køre main() (README'ens kommandoer)."""
+    import subprocess
+    import sys
+
+    out = subprocess.run([sys.executable, "-m", module, "--help"], capture_output=True, text=True, timeout=180)
+    assert out.returncode == 0, out.stderr
+    assert "usage" in out.stdout.lower()

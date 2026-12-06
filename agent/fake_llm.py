@@ -62,7 +62,7 @@ class ScriptedLLM:
         best = max(paragraphs, key=lambda s: len(words & set(re.findall(r"\w{4,}", s.lower()))), default="")
         return best.strip(), Usage(calls=1)
 
-    def verify(self, goal, answer, evidence, page_text, url, evidence_found) -> tuple[Verification, Usage]:
+    def verify(self, goal, answer, evidence, page_text, url, evidence_found, notes="") -> tuple[Verification, Usage]:
         if self.verify_fn:
             return self.verify_fn(goal, answer, evidence, page_text, url, evidence_found), Usage(calls=1)
         reason = "Beviset står på siden." if evidence_found else "Beviset står ikke på siden."

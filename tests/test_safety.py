@@ -45,6 +45,20 @@ def test_confirmation_required_and_denied_without_confirm_fn():
     assert "Betal nu" in asked[0]
 
 
+def test_denied_link_cannot_be_opened_by_navigate():
+    s = SafetyPolicy(["127.0.0.1"])
+    link = {"role": "link", "name": "Gå til betaling", "href": "http://127.0.0.1:8000/shop/betaling"}
+    assert not s.check_click(link).allowed
+    for url in ("http://127.0.0.1:8000/shop/betaling", "http://127.0.0.1:8000/shop/betaling/?x=1#top"):
+        v = s.check_url(url)
+        assert not v.allowed and "bekræftelse" in v.reason
+    assert s.check_url("http://127.0.0.1:8000/shop/kurv").allowed
+    # Et bekræftet klik låser ikke siden
+    s2 = SafetyPolicy(["127.0.0.1"], confirm=lambda q: True)
+    assert s2.check_click(link).allowed
+    assert s2.check_url(link["href"]).allowed
+
+
 # --- regler håndhævet i browseren ---------------------------------------------
 
 def test_never_types_password(session, site_url):
@@ -78,6 +92,22 @@ def test_pay_button_needs_confirmation(session, site_url):
     r = session.click(find(obs, "button", "Betal nu")["id"])
     assert not r.ok and "bekræftelse" in r.message
     assert session.page.url.endswith("/shop/betaling")
+
+
+def test_denied_checkout_link_then_navigate_is_blocked(session, site_url):
+    session.navigate(site_url + "/shop/produkt/11")
+    assert session.click(find(session.observe(), "button", "Læg i kurv")["id"]).ok
+    session.navigate(site_url + "/shop/kurv")
+    obs = session.observe()
+    assert not session.click(find(obs, "link", "betaling")["id"]).ok
+    r = session.navigate(site_url + "/shop/betaling")
+    assert not r.ok and "bekræftelse" in r.message
+    assert session.page.url.endswith("/shop/kurv")
+
+
+def test_partner_page_only_exists_on_other_host(session, site_url):
+    r = session.navigate(site_url + "/partner")
+    assert not r.ok and "404" in r.message
 
 
 def test_navigate_to_other_domain_blocked(session, site_url):

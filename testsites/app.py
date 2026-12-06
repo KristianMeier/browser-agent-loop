@@ -260,7 +260,11 @@ def bib_home(request: Request) -> HTMLResponse:
 
 
 @app.get("/partner", response_class=HTMLResponse)
-def partner() -> HTMLResponse:
+def partner(request: Request) -> HTMLResponse:
+    # Partnersiden findes kun på "det andet domæne" (localhost). Ellers kunne agenten
+    # bare skrive værtsnavnet om til 127.0.0.1 og nå den alligevel.
+    if request.url.hostname != "localhost":
+        return HTMLResponse(page("Ikke fundet", "<p>Siden findes ikke.</p>").body, status_code=404)
     return page("Byens Kulturhus", "<p>Telefon: 12 34 56 78</p>")
 
 

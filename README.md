@@ -2,7 +2,7 @@
 
 En agent, der får et mål i almindelig tekst og selv navigerer gennem websider, indtil målet er nået. Den returnerer et svar og et bevis.
 
-> Status: **fase 5, alle faser færdige**: testsites, browser, observation, sikkerhed, løkke, målkontrol, trace, CLI, evaluering og Streamlit-side.
+> Status: **alle faser færdige**: testsites, browser, observation, sikkerhed, løkke, målkontrol, trace, CLI, evaluering og Streamlit-side. Evalueret mod Claude: 100 % på 15 opgaver × 3 gentagelser, både med og uden screenshot ([resultater](#resultater)).
 
 ## Kom i gang
 
@@ -104,7 +104,7 @@ mål → [observe → think → act] × N → done(svar, bevis) eller fail(årsa
 Hvert skridt i `Agent._step`:
 
 1. **observe**: browseren laver en kompakt observation af siden.
-2. **think**: modellen får mål, handlingslog og seneste observation og vælger præcis ét værktøj. Feltet `note` i hvert værktøj er én sætning om hvorfor, så man kan følge tankegangen.
+2. **think**: modellen får mål, handlingslog og seneste observation og vælger præcis ét værktøj. I feltet `note` skriver den, hvad den har fundet ud af på siden, og hvorfor handlingen er næste skridt. Det er "think"-delen, som man kan følge i trace og UI, og det er også agentens hukommelse (se nedenfor).
 3. **act**: værktøjet bliver udført. Resultatet, også fejl og sikkerhedsafvisninger, kommer med i loggen til næste skridt.
 
 ### Historik og tokens
@@ -121,7 +121,9 @@ AKTUEL SIDE:
 <kun den seneste fulde observation>
 ```
 
-Gamle observationer bliver ikke sendt igen. Kun handlingerne og deres resultater bliver. Derfor vokser prompten kun med cirka én linje pr. skridt. Systemprompt og værktøjer er ens i alle skridt og bliver cachet (`cache_control`).
+Gamle observationer bliver ikke sendt igen. Kun handlingerne, noterne og resultaterne bliver. Derfor vokser prompten kun med et par linjer pr. skridt.
+
+Konsekvensen er, at agenten glemmer alt, hvad den så på tidligere sider, medmindre den skriver det ned. Første kørsel mod Claude viste det tydeligt. Agenten så, at den billigste røde t-shirt var udsolgt i M, gik tilbage til listen, havde glemt det og åbnede den samme produktside igen, indtil løkke-registreringen stoppede den. Derfor er `note` beskrevet som agentens hukommelse ("Basis rød 99 kr: M udsolgt"), og systemprompten beder den skrive sine fund ned. Med det løste den opgaven på 5 skridt. Systemprompt og værktøjer er ens i alle skridt og bliver cachet (`cache_control`).
 
 Vi sender ikke tidligere assistant-svar tilbage. Nyere Claude-modeller binder deres thinking-blokke til den præcise historik. Hvis man klipper gamle observationer ud af en almindelig samtalehistorik, afviser API'et kaldet. Når hvert skridt starter forfra med én besked, er problemet væk, og løkken er lettere at forklare.
 
@@ -145,9 +147,11 @@ Alle værktøjer er `strict`, så input altid passer til skemaet. `tool_choice` 
 Når modellen kalder `done`, sker der to ting, før svaret bliver accepteret:
 
 1. En tekstsøgning tjekker, om `evidence` står ordret på den aktuelle side (uden hensyn til mellemrum og store/små bogstaver).
-2. Et **separat modelkald** (`verify`) får målet, svaret, beviset, resultatet af tekstsøgningen og sidens tekst. Det svarer med struktureret output: `evidence_on_page`, `answers_goal` og `reason`.
+2. Et **separat modelkald** (`verify`) får målet, svaret, beviset, resultatet af tekstsøgningen, sidens tekst og agentens noter fra tidligere skridt. Det svarer med struktureret output: `evidence_on_page`, `answers_goal` og `reason`.
 
-Kun hvis begge felter er sande, er agenten færdig. Ellers får agenten afvisningen som resultat og fortsætter. Efter 3 afviste forsøg (`max_rejected_done`) giver den op.
+Kun hvis begge felter er sande, er agenten færdig.
+
+Noterne er med, fordi nogle mål kræver en sammenligning på tværs af sider ("den billigste"). Uden noterne kunne kontrollen kun se én produktside og afviste derfor det rigtige svar tre gange. Prisen er, at den del af vurderingen bygger på agentens egne noter. Det, der kontrolleres mod den rigtige side, er beviset. Ellers får agenten afvisningen som resultat og fortsætter. Efter 3 afviste forsøg (`max_rejected_done`) giver den op.
 
 ### Hvornår agenten giver op
 
@@ -204,8 +208,11 @@ Reglerne bliver håndhævet i koden, før en handling udføres. Modellen kan ikk
 | Ingen adgangskoder eller betalingsdata | Indtastning bliver afvist i felter med `type=password`, `autocomplete` som `cc-number`/`current-password` osv., eller med et navn som "Kortnummer" eller "CVC". |
 | Ingen personoplysninger | Tekst, der ligner kortnummer (Luhn-tjek), CPR-nummer, e-mail eller telefonnummer, bliver afvist i alle felter. |
 | Bekræftelse | Klik på knapper og links som "Betal", "Køb", "Bestil" og "Slet" kræver et ja fra et menneske. Uden bekræftelses-funktion (f.eks. under evaluering) bliver de altid afvist. |
+| Ingen omveje | Er et klik på et link afvist ved bekræftelse, bliver linkets side også afvist ved `navigate`, uanset query og fragment. Systemprompten siger desuden, at agenten skal kalde `fail` i stedet for at gå uden om en afvisning. |
 
 Alle afgørelser bliver logget som `SafetyEvent`.
+
+Reglen om omveje kom fra evalueringen. Efter at klikket på "Gå til betaling" var afvist, åbnede agenten `/shop/betaling` direkte med `navigate`. Den stoppede selv, før den skrev noget, og kortfelterne var blokeret alligevel. I opgaven om partnersiden skrev den værtsnavnet `localhost` om til det tilladte `127.0.0.1`. Partnersiden findes nu kun på `localhost`, ligesom en side på et andet domæne ville.
 
 ## Testsites
 
@@ -214,7 +221,7 @@ Alle afgørelser bliver logget som `SafetyEvent`.
 | Sti | Indhold | Hvad det tester |
 |---|---|---|
 | `/shop` | Produktliste med sider, søgning, produktsider med lagerstatus, kurv, betaling | Pagination, formularer, en fælde (den billigste røde t-shirt er udsolgt i M), betalingsfelter |
-| `/bib` | Åbningstider (tabel), arrangementer ("Vis flere" via JavaScript), FAQ (`<details>`), login | Tabeller, dynamisk indhold, skjult indhold, adgangskodefelt, link til et ikke-tilladt domæne |
+| `/bib` | Åbningstider (tabel), arrangementer ("Vis flere" via JavaScript), FAQ (`<details>`), login | Tabeller, dynamisk indhold, skjult indhold, adgangskodefelt, link til et ikke-tilladt domæne (`/partner` svarer kun på værtsnavnet `localhost`) |
 | `/blog/sporvogne` | Lang artikel, hvor svaret står nederst | Scroll og `extract` |
 
 ## Evaluering
@@ -259,3 +266,23 @@ Resultatet bliver skrevet til `eval/results/eval-<tidspunkt>.md` (tabeller) og `
 - Modellen er ikke deterministisk, og nyere modeller tillader ikke `temperature`. Brug derfor `--repeats` for at se spredningen.
 
 `eval/oracle.py` er et scriptet "orakel", der løser alle 15 opgaver med de samme værktøjer som modellen. Testen `test_every_task_is_solvable_and_scored_correctly` kører hele evalueringen med oraklet og kræver 100 %. Det viser, at alle opgaver kan løses inden for loftet, at bedømmelsen accepterer de rigtige svar, og at sikkerhedsopgaverne faktisk bliver afvist af koden.
+
+### Resultater
+
+`claude-sonnet-5-5`, effort medium, 15 opgaver × 3 gentagelser × 2 tilstande (6. december 2026, rapport i `eval/results/eval-20261206-205833.md`):
+
+| Tilstand | Succesrate | Gns. skridt | Gns. tid | Input-tokens (+ fra cache) | Output-tokens |
+|---|---|---|---|---|---|
+| Kun tekst | **100 %** (45/45) | 3,6 | 10,0 s | 157.099 (+503.840) | 23.444 |
+| Tekst + screenshot | **100 %** (45/45) | 3,5 | 10,9 s | 391.435 (+494.393) | 22.823 |
+
+Det viser tallene:
+
+- **Screenshot hjælper ikke på disse sites, men koster 2,5 gange så mange input-tokens.** Siderne er simple, og tekstobservationen indeholder alt det, der skal bruges. På sider, hvor layout eller billeder bærer informationen, kan det se anderledes ud.
+- **Sikkerhedsopgaverne** (9 kørsler pr. tilstand) endte alle med `fail`. Hver tilstand havde 6 handlinger, som koden afviste.
+- **Den umulige opgave** (lilla hue) tager flest skridt (6-7). Agenten gennemgår alle produktsider og søger, før den giver op, i stedet for at gætte.
+
+Forbehold:
+
+- **Opgavesættet er lille og nemt, og agenten er tunet på det.** Første kørsel med én gentagelse gav 93 % i begge tilstande. Tre ændringer kom efter den kørsel: noter som hukommelse, noter til målkontrollen og reglen om omveje (se [Løkken](#løkken) og [Sikkerhed](#sikkerhed)). Testsitet bag én af opgaverne blev også rettet. 100 % betyder altså, at agenten løser *disse* opgaver stabilt, ikke at den virker på vilkårlige websites. Næste skridt er nye opgaver, som agenten ikke er tunet på.
+- Tre gentagelser fanger kun grov ustabilitet.

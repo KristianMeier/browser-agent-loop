@@ -1,16 +1,21 @@
 """Værktøjsdefinitioner til Claude (tool use).
 
 Alle værktøjer er `strict`, så input altid passer til skemaet. Hvert
-handlings-værktøj har feltet `note`: én sætning om hvorfor handlingen
-bringer agenten tættere på målet. Den bliver vist i traces og i UI'et,
-så man kan følge "think"-delen af løkken.
+handlings-værktøj har feltet `note`: hvad agenten lige har fundet ud af,
+og hvorfor handlingen bringer den tættere på målet. Noten er agentens
+eneste hukommelse mellem skridt (kun den seneste side bliver sendt med),
+og den bliver vist i traces og i UI'et som "think"-delen af løkken.
 """
 
 from __future__ import annotations
 
 _NOTE = {
     "type": "string",
-    "description": "Én kort sætning: hvorfor denne handling bringer dig tættere på målet.",
+    "description": (
+        "Din hukommelse: hvad du har fundet ud af på den aktuelle side, som er relevant for målet "
+        "(f.eks. 'Basis rød 99 kr: M udsolgt'), og hvorfor denne handling er næste skridt. "
+        "Du ser kun den aktuelle side, så skriv fund ned her, ellers glemmer du dem."
+    ),
 }
 _ELEMENT = {
     "type": "integer",

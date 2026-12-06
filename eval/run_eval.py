@@ -253,3 +253,7 @@ def main(argv: list[str] | None = None) -> int:
               f"gns. {o['avg_steps']} skridt, {o['input_tokens']:,} input-tokens")
     print(f"\nRapport: {report['files']['markdown']}")
     return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
