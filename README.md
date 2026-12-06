@@ -2,7 +2,7 @@
 
 En agent, der får et mål i almindelig tekst og selv navigerer gennem websider, indtil målet er nået. Den returnerer et svar og et bevis.
 
-> Status: **fase 1** (testsites, browser-wrapper, observation og sikkerhedsregler i browseren).
+> Status: **fase 2** (agent-løkke, værktøjer, målkontrol og løkke-registrering oven på fase 1: testsites, browser, observation og sikkerhed).
 
 ## Kom i gang
 
@@ -25,10 +25,89 @@ agent/
   config.py       standardindstillinger, kan overskrives fra agent.toml
   browser.py      Playwright-wrapper og handlinger (kaster aldrig, returnerer ActionResult)
   observe.py      sidetilstand → kompakt tekst
+  tools.py        værktøjsdefinitioner til Claude
+  loop.py         agent-løkken
+  llm.py          Claude-adapter: decide, extract, verify
+  fake_llm.py     scriptet LLM til tests (ingen API-kald)
   safety.py       tilladte domæner, forbudte indtastninger, handlinger der kræver bekræftelse
 testsites/        små lokale sites serveret med FastAPI
 tests/            pytest + pytest-playwright
 ```
+
+`config.py`, `llm.py` og `fake_llm.py` er tilføjet til den planlagte struktur. `llm.py` samler alle API-kald ét sted, så løkken kan testes med en fake uden netværk.
+
+## Løkken
+
+```
+mål → [observe → think → act] × N → done(svar, bevis) eller fail(årsag)
+```
+
+Hvert skridt i `Agent._step`:
+
+1. **observe**: browseren laver en kompakt observation af siden.
+2. **think**: modellen får mål, handlingslog og seneste observation og vælger præcis ét værktøj. Feltet `note` i hvert værktøj er én sætning om hvorfor, så man kan følge tankegangen.
+3. **act**: værktøjet bliver udført. Resultatet, også fejl og sikkerhedsafvisninger, kommer med i loggen til næste skridt.
+
+### Historik og tokens
+
+Hvert skridt er ét selvstændigt API-kald med én user-besked:
+
+```
+MÅL: ...
+DINE TIDLIGERE HANDLINGER:
+1. [url] click(element_id=4)    note: ...    resultat: OK: ...
+2. ...
+SKRIDT 3 af højst 20. Tid brugt: 12 af 300 sekunder.
+AKTUEL SIDE:
+<kun den seneste fulde observation>
+```
+
+Gamle observationer bliver ikke sendt igen. Kun handlingerne og deres resultater bliver. Derfor vokser prompten kun med cirka én linje pr. skridt. Systemprompt og værktøjer er ens i alle skridt og bliver cachet (`cache_control`).
+
+Vi sender ikke tidligere assistant-svar tilbage. Nyere Claude-modeller binder deres thinking-blokke til den præcise historik. Hvis man klipper gamle observationer ud af en almindelig samtalehistorik, afviser API'et kaldet. Når hvert skridt starter forfra med én besked, er problemet væk, og løkken er lettere at forklare.
+
+### Værktøjer
+
+| Værktøj | Gør |
+|---|---|
+| `navigate(url)` | Åbner en URL (absolut eller relativ). Kun tilladte domæner. |
+| `click(element_id)` | Klikker på et element fra observationen. |
+| `type(element_id, text, submit)` | Skriver i et felt eller vælger i en dropdown. `submit` trykker Enter. |
+| `scroll(direction)` | Scroller op eller ned cirka et skærmbillede. |
+| `go_back()` | Går tilbage i historikken. |
+| `extract(question)` | Et separat modelkald læser **hele** sidens tekst og svarer. Til lange sider og tabeller. |
+| `done(answer, evidence)` | Afslutter med svar og et ordret uddrag fra siden som bevis. |
+| `fail(reason)` | Giver op med en årsag. |
+
+Alle værktøjer er `strict`, så input altid passer til skemaet. `tool_choice` er `auto` med `disable_parallel_tool_use`, så modellen kalder højst ét værktøj pr. skridt. Kalder den intet værktøj eller et ukendt navn, får den besked i næste skridt.
+
+### Hvordan agenten ved, at målet er nået
+
+Når modellen kalder `done`, sker der to ting, før svaret bliver accepteret:
+
+1. En tekstsøgning tjekker, om `evidence` står ordret på den aktuelle side (uden hensyn til mellemrum og store/små bogstaver).
+2. Et **separat modelkald** (`verify`) får målet, svaret, beviset, resultatet af tekstsøgningen og sidens tekst. Det svarer med struktureret output: `evidence_on_page`, `answers_goal` og `reason`.
+
+Kun hvis begge felter er sande, er agenten færdig. Ellers får agenten afvisningen som resultat og fortsætter. Efter 3 afviste forsøg (`max_rejected_done`) giver den op.
+
+### Hvornår agenten giver op
+
+| Stop | Standard |
+|---|---|
+| Modellen kalder `fail` | f.eks. hvis målet kræver login eller betaling |
+| Loft på skridt | `max_steps = 20` |
+| Loft på tid | `max_seconds = 300` |
+| Løkke | Samme URL og samme handling 3 gange giver en advarsel. 4. gang stopper agenten med `fail`. Ved `scroll` tæller scroll-positionen med, så det ikke er en løkke at scrolle ned ad en lang side. Elementer sammenlignes på rolle og navn, ikke id. |
+| Afviste svar | 3 afviste `done` |
+| Modellen afviser | `stop_reason: "refusal"` bliver til `fail` |
+
+En fejl i en handling (element findes ikke, timeout, blokeret domæne) får aldrig agenten til at crashe. Den bliver til en linje i loggen, som modellen ser i næste skridt. Det samme gælder fejl i API-kald.
+
+### Model
+
+`claude-sonnet-5-5` med adaptive thinking og `effort = "medium"`, som anbefales til flertrins-arbejde med værktøjer. Begge dele kan ændres i config. `extract` og `verify` kører med `effort = "low"` og kan få deres egen model (`verifier_model`).
+
+Server-side fallback (`fallbacks: "default"`, beta) er slået til. Hvis modellen afviser en anmodning i visse kategorier, prøver API'et igen med en anden model. Det kan slås fra med `server_fallback = false`.
 
 ## Observation
 
