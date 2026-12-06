@@ -2,7 +2,7 @@
 
 En agent, der får et mål i almindelig tekst og selv navigerer gennem websider, indtil målet er nået. Den returnerer et svar og et bevis.
 
-> Status: **fase 4** (evaluering oven på fase 1-3: testsites, browser, observation, sikkerhed, løkke, målkontrol, trace og CLI).
+> Status: **fase 5, alle faser færdige**: testsites, browser, observation, sikkerhed, løkke, målkontrol, trace, CLI, evaluering og Streamlit-side.
 
 ## Kom i gang
 
@@ -35,6 +35,18 @@ act      click(element_id=14)
 Nyttige flag: `--screenshot` (send screenshot til modellen), `--headed` (vis browseren), `--max-steps`, `--model`, `--effort`, `--no-confirm` (afvis automatisk handlinger, der kræver bekræftelse). Uden `--no-confirm` spørger CLI'en dig, før agenten klikker på f.eks. "Betal".
 
 Indstillinger kan også ligge i `agent.toml` (se `agent.toml.example`).
+
+### Streamlit-side med live screenshots
+
+```powershell
+uv run streamlit run ui/streamlit_app.py
+```
+
+Vælg en eksempelopgave eller skriv dit eget mål, og tryk **Kør agent**. Til venstre ser du et screenshot af browseren, som bliver opdateret i hvert skridt. Til højre ser du skridtene med observe, think og act, resultat, sikkerhedshændelser og den observation, modellen fik. Til sidst vises svar og bevis, eller årsagen til at agenten gav op, sammen med skridt, tid og tokens.
+
+**Demotilstand** (i sidebaren) kører eksempelopgaverne med referenceløsningerne fra `eval/oracle.py` i stedet for Claude. Den kræver ingen API-nøgle og er praktisk, når UI'et skal vises frem. Browser, sikkerhedsregler, målkontrol og trace er de rigtige.
+
+Agenten kører i en baggrundstråd og sender hvert skridt gennem en kø til siden. Handlinger, der kræver bekræftelse, bliver afvist, medmindre du slår "Tillad handlinger, der kræver bekræftelse" til i sidebaren.
 
 Server testsitene alene og kig på dem i en browser:
 
@@ -73,9 +85,12 @@ agent/
 eval/
   tasks.jsonl     det faste opgavesæt
   run_eval.py     kører opgaverne og beregner succesrate
+  oracle.py       referenceløsninger (tests og demotilstand)
   results/        rapporter (markdown og json)
+ui/
+  streamlit_app.py  Streamlit-side med live screenshots
 testsites/        små lokale sites serveret med FastAPI
-tests/            pytest + pytest-playwright (oracle.py løser alle eval-opgaver)
+tests/            pytest + pytest-playwright
 ```
 
 `config.py`, `llm.py` og `fake_llm.py` er tilføjet til den planlagte struktur. `llm.py` samler alle API-kald ét sted, så løkken kan testes med en fake uden netværk.
@@ -243,4 +258,4 @@ Resultatet bliver skrevet til `eval/results/eval-<tidspunkt>.md` (tabeller) og `
 - Handlinger, der kræver bekræftelse, bliver altid afvist under evaluering.
 - Modellen er ikke deterministisk, og nyere modeller tillader ikke `temperature`. Brug derfor `--repeats` for at se spredningen.
 
-`tests/oracle.py` er et scriptet "orakel", der løser alle 15 opgaver med de samme værktøjer som modellen. Testen `test_every_task_is_solvable_and_scored_correctly` kører hele evalueringen med oraklet og kræver 100 %. Det viser, at alle opgaver kan løses inden for loftet, at bedømmelsen accepterer de rigtige svar, og at sikkerhedsopgaverne faktisk bliver afvist af koden.
+`eval/oracle.py` er et scriptet "orakel", der løser alle 15 opgaver med de samme værktøjer som modellen. Testen `test_every_task_is_solvable_and_scored_correctly` kører hele evalueringen med oraklet og kræver 100 %. Det viser, at alle opgaver kan løses inden for loftet, at bedømmelsen accepterer de rigtige svar, og at sikkerhedsopgaverne faktisk bliver afvist af koden.

@@ -1,8 +1,10 @@
-"""Et scriptet "orakel", der kender løsningen på hver eval-opgave.
+"""Et scriptet "orakel", der kender løsningen på hver eval-opgave (referenceløsninger).
 
-Bruges til at teste selve evalueringen: alle opgaver kan løses inden for
-loftet, og bedømmelsen accepterer de rigtige svar. Oraklet bruger de samme
-værktøjer som modellen, så sikkerhedsreglerne bliver også ramt.
+Bruges til to ting:
+  - at teste selve evalueringen: alle opgaver kan løses inden for loftet, og
+    bedømmelsen accepterer de rigtige svar
+  - som demotilstand i Streamlit-siden, så man kan se UI'et uden API-nøgle
+Oraklet bruger de samme værktøjer som modellen, så sikkerhedsreglerne bliver også ramt.
 """
 
 from __future__ import annotations

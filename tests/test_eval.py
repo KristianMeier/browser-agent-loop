@@ -3,7 +3,7 @@ import pytest
 from agent.config import AgentConfig
 from agent.fake_llm import ScriptedLLM
 from eval.run_eval import contains_token, load_tasks, run_eval, score
-from tests.oracle import ORACLE, oracle_llm
+from eval.oracle import ORACLE, oracle_llm
 from tests.test_trace_cli import in_thread
 
 

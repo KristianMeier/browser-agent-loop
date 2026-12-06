@@ -6,7 +6,7 @@ import socket
 import threading
 import time
 from contextlib import contextmanager
-from typing import Iterator
+from typing import Callable, Iterator
 
 import uvicorn
 
@@ -19,9 +19,8 @@ def free_port() -> int:
         return s.getsockname()[1]
 
 
-@contextmanager
-def serve(port: int | None = None) -> Iterator[str]:
-    """Kør testsitene, så længe with-blokken varer. Giver base-URL'en."""
+def start(port: int | None = None) -> tuple[str, Callable[[], None]]:
+    """Start testsitene i en baggrundstråd. Giver (base-URL, stop-funktion)."""
     from testsites.app import app
 
     port = port or free_port()
@@ -34,11 +33,22 @@ def serve(port: int | None = None) -> Iterator[str]:
         if time.time() > deadline:
             raise RuntimeError("Testsitene startede ikke inden for 10 sekunder")
         time.sleep(0.05)
-    try:
-        yield f"http://{HOST}:{port}"
-    finally:
+
+    def stop() -> None:
         server.should_exit = True
         thread.join(timeout=5)
+
+    return f"http://{HOST}:{port}", stop
+
+
+@contextmanager
+def serve(port: int | None = None) -> Iterator[str]:
+    """Kør testsitene, så længe with-blokken varer. Giver base-URL'en."""
+    url, stop = start(port)
+    try:
+        yield url
+    finally:
+        stop()
 
 
 def main() -> None:
