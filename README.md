@@ -2,7 +2,7 @@
 
 En agent, der får et mål i almindelig tekst og selv navigerer gennem websider, indtil målet er nået. Den returnerer et svar og et bevis.
 
-> Status: **fase 2** (agent-løkke, værktøjer, målkontrol og løkke-registrering oven på fase 1: testsites, browser, observation og sikkerhed).
+> Status: **fase 3** (trace og CLI oven på fase 1-2: testsites, browser, observation, sikkerhed, løkke og målkontrol).
 
 ## Kom i gang
 
@@ -12,11 +12,48 @@ uv run playwright install chromium
 uv run pytest
 ```
 
-Server testsitene lokalt og kig på dem i en browser:
+Testene kalder ikke API'et. De bruger en scriptet fake-LLM (`agent/fake_llm.py`).
+
+For at køre agenten med Claude skal du have adgang til API'et. Det letteste er `ant auth login`. Alternativt kan du sætte miljøvariablen `ANTHROPIC_API_KEY`.
+
+### Kør agenten fra terminalen
+
+```powershell
+uv run python -m agent "Find prisen på den billigste røde t-shirt i størrelse M" --testsites --start-url /shop
+```
+
+`--testsites` starter de lokale testsites i baggrunden, så `--start-url` kan være en sti. Hvert skridt bliver skrevet ud, mens det sker:
+
+```
+--- Skridt 3 --------------------------------------------------
+observe  http://127.0.0.1:61234/shop/produkter?kategori=tshirt  |  T-shirts - Stofbutikken
+think    Basis T-shirt rød er billigst, men jeg skal tjekke om M er på lager.
+act      click(element_id=14)
+         -> OK: Klikkede på link "Basis T-shirt rød". Ny side: http://127.0.0.1:61234/shop/produkt/2
+```
+
+Nyttige flag: `--screenshot` (send screenshot til modellen), `--headed` (vis browseren), `--max-steps`, `--model`, `--effort`, `--no-confirm` (afvis automatisk handlinger, der kræver bekræftelse). Uden `--no-confirm` spørger CLI'en dig, før agenten klikker på f.eks. "Betal".
+
+Indstillinger kan også ligge i `agent.toml` (se `agent.toml.example`).
+
+Server testsitene alene og kig på dem i en browser:
 
 ```powershell
 uv run python -m testsites --port 8765
 ```
+
+## Trace
+
+Hver kørsel får en mappe under `runs/` med:
+
+| Fil | Indhold |
+|---|---|
+| `meta.json` | Mål og den fulde config |
+| `trace.jsonl` | Én linje pr. skridt: observationen modellen så, `note`, handling, resultat, varighed, tokens, sikkerhedshændelser, målkontrol |
+| `step-NN.png` | Screenshot før hvert skridt |
+| `final.png` | Screenshot af siden med beviset |
+| `result.json` | Slutresultat: status, svar, bevis eller årsag, tokens og tid |
+| `report.html` | Alt ovenstående på én side med observe/think/act for hvert skridt |
 
 ## Struktur
 
@@ -30,6 +67,9 @@ agent/
   llm.py          Claude-adapter: decide, extract, verify
   fake_llm.py     scriptet LLM til tests (ingen API-kald)
   safety.py       tilladte domæner, forbudte indtastninger, handlinger der kræver bekræftelse
+  trace.py        logning af hvert skridt med screenshot og HTML-rapport
+  runner.py       run_goal(): starter browser og evt. testsites og kører agenten
+  cli.py          kommandolinjen (python -m agent)
 testsites/        små lokale sites serveret med FastAPI
 tests/            pytest + pytest-playwright
 ```

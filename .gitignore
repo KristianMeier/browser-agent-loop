@@ -6,3 +6,4 @@ runs/
 eval/results/*.json
 test-results/
 .env
+agent.toml

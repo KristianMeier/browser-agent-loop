@@ -29,6 +29,7 @@ from agent.config import AgentConfig
 from agent.llm import LLM, Usage
 from agent.observe import Observation, format_element
 from agent.tools import TOOLS, normalize_tool_name
+from agent.trace import NullTracer
 
 SYSTEM_PROMPT = """Du er en browser-agent. Du løser et mål ved at bruge værktøjer i en browser, ét skridt ad gangen.
 
@@ -97,24 +98,6 @@ class AgentResult:
         d = asdict(self)
         d["steps"] = len(self.steps)
         return d
-
-
-class NullTracer:
-    """Tracer der ikke gemmer noget. trace.Tracer arver herfra og gemmer på disk."""
-
-    run_dir: str | None = None
-
-    def start(self, goal: str, config: AgentConfig) -> None:
-        pass
-
-    def screenshot(self, browser: BrowserSession, name: str) -> str | None:
-        return None
-
-    def record(self, step: Step) -> None:
-        pass
-
-    def finish(self, result: AgentResult) -> None:
-        pass
 
 
 def normalize(text: str) -> str:
