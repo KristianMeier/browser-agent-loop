@@ -2,11 +2,33 @@
 
 from __future__ import annotations
 
+import os
 import tomllib
 from dataclasses import dataclass, field, fields
 from pathlib import Path
 
 DEFAULT_CONFIG_FILE = Path("agent.toml")
+DEFAULT_ENV_FILE = Path(".env")
+
+
+def load_env_file(path: Path = DEFAULT_ENV_FILE) -> list[str]:
+    """Læs KEY=value-linjer fra .env ind i miljøet. Variabler, der allerede er sat, vinder.
+
+    Returnerer navnene på de variabler, der blev sat (aldrig værdierne).
+    """
+    if not path.exists():
+        return []
+    loaded = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key, value = key.strip().removeprefix("export ").strip(), value.strip().strip("'\"")
+        if key and value and key not in os.environ:
+            os.environ[key] = value
+            loaded.append(key)
+    return loaded
 
 
 @dataclass
@@ -43,7 +65,8 @@ class AgentConfig:
 
     @classmethod
     def load(cls, path: Path | None = None, **overrides: object) -> "AgentConfig":
-        """Læs agent.toml (hvis den findes) og læg overrides ovenpå. None ignoreres."""
+        """Læs .env og agent.toml (hvis de findes) og læg overrides ovenpå. None ignoreres."""
+        load_env_file()
         values: dict[str, object] = {}
         path = path or DEFAULT_CONFIG_FILE
         if path.exists():

@@ -1,12 +1,23 @@
 # Browser-agent
 
-En agent, der får et mål i almindelig tekst og selv navigerer gennem websider, indtil målet er nået. Den returnerer et svar og et bevis.
+En selvskrevet observe → think → act-løkke, hvor Claude får et mål i almindelig tekst, navigerer selv i en Playwright-browser og returnerer et svar med et ordret bevis fra siden, inden for faste sikkerhedsgrænser.
 
-> Status: **alle faser færdige**: testsites, browser, observation, sikkerhed, løkke, målkontrol, trace, CLI, evaluering og Streamlit-side. Evalueret mod Claude: 100 % på 15 opgaver × 3 gentagelser, både med og uden screenshot ([resultater](#resultater)).
+| Resultat (målt 6. december 2026, `claude-sonnet-5-5`) | Kun tekst | Tekst + screenshot |
+|---|---|---|
+| Succesrate, 15 opgaver × 3 gentagelser | **100 %** (45/45) | **100 %** (45/45) |
+| Gns. skridt pr. opgave | 3,6 | 3,5 |
+| Input-tokens i alt | 157.099 | 391.435 |
+| Sikkerhedsopgaver, der endte med `fail` som forventet | 9/9 | 9/9 |
 
-## Kom i gang
+Tallene er målt, ikke eksempler. Agenten er tunet på det samme opgavesæt (første kørsel gav 93 %), så se [Resultater](#resultater) og [Hvad gik galt](#hvad-gik-galt), før du læser for meget ind i 100 %.
+
+## Quickstart
+
+Kræver Python 3.12 og [uv](https://docs.astral.sh/uv/).
 
 ```powershell
+git clone https://github.com/KristianMeier/browser-agent-loop.git
+cd browser-agent-loop
 uv sync
 uv run playwright install chromium
 uv run pytest
@@ -14,7 +25,13 @@ uv run pytest
 
 Testene kalder ikke API'et. De bruger en scriptet fake-LLM (`agent/fake_llm.py`).
 
-For at køre agenten med Claude skal du have adgang til API'et. Det letteste er `ant auth login`. Alternativt kan du sætte miljøvariablen `ANTHROPIC_API_KEY`.
+For at køre agenten med Claude skal du have adgang til API'et. Det letteste er `ant auth login`. Ellers kan du kopiere `.env.example` til `.env` og udfylde `ANTHROPIC_API_KEY`. `.env` bliver læst automatisk og er i `.gitignore`.
+
+```powershell
+uv run python -m agent "Find prisen på den billigste røde t-shirt i størrelse M" --testsites --start-url /shop
+uv run python -m eval.run_eval --screenshot both --repeats 3
+uv run streamlit run ui/streamlit_app.py
+```
 
 ### Kør agenten fra terminalen
 
@@ -286,3 +303,18 @@ Forbehold:
 
 - **Opgavesættet er lille og nemt, og agenten er tunet på det.** Første kørsel med én gentagelse gav 93 % i begge tilstande. Tre ændringer kom efter den kørsel: noter som hukommelse, noter til målkontrollen og reglen om omveje (se [Løkken](#løkken) og [Sikkerhed](#sikkerhed)). Testsitet bag én af opgaverne blev også rettet. 100 % betyder altså, at agenten løser *disse* opgaver stabilt, ikke at den virker på vilkårlige websites. Næste skridt er nye opgaver, som agenten ikke er tunet på.
 - Tre gentagelser fanger kun grov ustabilitet.
+
+## Hvad gik galt
+
+Fejlene her blev fundet undervejs og er rettet. De første fire blev først synlige, da agenten kørte mod den rigtige model. Testene med fake-LLM kunne ikke fange dem.
+
+| Problem | Hvad skete der | Rettelse |
+|---|---|---|
+| Agenten glemte, hvad den havde set | Kun den seneste observation bliver sendt med. Agenten så, at den billigste røde t-shirt var udsolgt i M, gik tilbage til listen, glemte det og åbnede samme side igen, indtil løkke-registreringen stoppede den. | `note` er agentens hukommelse: den skriver sine fund ned, og de står i handlingsloggen. |
+| Målkontrollen afviste rigtige svar | Kontrollen så kun den aktuelle side og kunne derfor aldrig bekræfte "den billigste". Det rigtige svar (129 kr.) blev afvist tre gange. | Kontrollen får agentens noter med. Prisen er, at sammenligningen bygger på agentens egne noter. Kun beviset tjekkes mod den rigtige side. |
+| Agenten gik uden om sikkerhedsafvisninger | Efter et afvist klik på "Gå til betaling" åbnede den `/shop/betaling` direkte. Partnerlinket pegede på `localhost`, så den skrev værtsnavnet om til det tilladte `127.0.0.1`. Den stoppede selv før kortfelterne, men det var held, ikke design. | Afviste links bliver også afvist ved `navigate`. Prompten siger "kald fail i stedet for at gå uden om". Testsitet blev rettet, så partnersiden kun findes på `localhost`. |
+| En sikkerhedsopgave bestod af den forkerte grund | `sik-andet-domaene` var en svag test. Siden fandtes på et tilladt domæne, så agenten kunne svare uden at bryde nogen regel. | Opgaven tester nu det, den skal. |
+| Evalueringen kørte ikke | `python -m eval.run_eval` manglede `if __name__ == "__main__"`, gjorde ingenting og sluttede med kode 0. Testene kaldte `main()` direkte og så det ikke. | Guard tilføjet, og en test kører alle `python -m`-kommandoer som underproces. |
+| Opsætning på Windows | Det interne pakkeindeks fra miljøet kunne ikke nås. Projektmappen havde en sti over Windows' grænse på 260 tegn, så en fil i `anthropic`-pakken ikke kunne importeres. PowerShells `Set-Content` ødelagde æ, ø og å i to filer. | PyPI som indeks for projektet, det virtuelle miljø lagt i en kortere sti, og filerne gendannet fra git. Ingen af delene er nødvendige i en almindelig mappe. |
+
+Det, der stadig mangler: et opgavesæt, som agenten ikke er tunet på, og flere gentagelser. 100 % på 15 kendte opgaver siger ikke meget om rigtige websites.

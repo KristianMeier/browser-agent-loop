@@ -77,3 +77,21 @@ def test_verify_uses_structured_output():
     fmt = msgs.calls[0]["output_config"]["format"]
     assert fmt["type"] == "json_schema" and fmt["schema"]["additionalProperties"] is False
     assert "fundet ordret" in msgs.calls[0]["messages"][0]["content"]
+
+
+def test_env_file_is_loaded_but_never_overrides(tmp_path, monkeypatch):
+    from agent.config import load_env_file
+
+    env = tmp_path / ".env"
+    env.write_text("# kommentar\nAGENT_TEST_A='fra-fil'\nexport AGENT_TEST_B=b\nAGENT_TEST_TOM=\n", encoding="utf-8")
+    monkeypatch.delenv("AGENT_TEST_A", raising=False)
+    monkeypatch.setenv("AGENT_TEST_B", "allerede-sat")
+    loaded = load_env_file(env)
+    import os
+
+    assert loaded == ["AGENT_TEST_A"]
+    assert os.environ["AGENT_TEST_A"] == "fra-fil"
+    assert os.environ["AGENT_TEST_B"] == "allerede-sat"
+    assert "AGENT_TEST_TOM" not in os.environ
+    monkeypatch.delenv("AGENT_TEST_A")
+    assert load_env_file(tmp_path / "findes-ikke") == []
