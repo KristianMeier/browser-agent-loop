@@ -1,4 +1,4 @@
-"""Én funktion, der kører agenten fra ende til anden. Bruges af CLI, Streamlit og eval."""
+"""Én funktion, der kører agenten fra ende til anden. Bruges af CLI, API og eval."""
 
 from __future__ import annotations
 

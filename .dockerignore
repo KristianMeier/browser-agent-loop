@@ -1,0 +1,10 @@
+# Må ikke komme med i imaget: hemmeligheder, historik og det, der bliver lavet igen.
+.env
+.env.*
+.git
+.venv
+runs
+web
+tests
+eval/results
+**/__pycache__

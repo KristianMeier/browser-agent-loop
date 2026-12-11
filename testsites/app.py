@@ -36,12 +36,13 @@ def page(title: str, body: str, nav: str = "") -> HTMLResponse:
 <meta charset="utf-8">
 <title>{esc(title)}</title>
 <style>
-  body {{ font-family: system-ui, sans-serif; max-width: 860px; margin: 0 auto; padding: 16px; line-height: 1.45; }}
-  nav a {{ margin-right: 14px; }}
+  body {{ font-family: system-ui, sans-serif; max-width: 860px; margin: 0 auto; padding: 16px 36px; line-height: 1.45; }}
+  nav a {{ margin-right: 36px; }}
+  form input, form select, form button {{ margin-left: 28px; font: inherit; }}
   table {{ border-collapse: collapse; }}
   td, th {{ border: 1px solid #ccc; padding: 4px 10px; text-align: left; }}
   .produkter {{ list-style: none; padding: 0; }}
-  .produkter li {{ border-bottom: 1px solid #eee; padding: 6px 0; }}
+  .produkter li {{ border-bottom: 1px solid #eee; padding: 8px 0; }}
   .pris {{ font-weight: bold; }}
   .udsolgt {{ color: #b00; }}
   article p {{ margin-bottom: 220px; }}

@@ -9,3 +9,6 @@ test-results/
 agent.toml
 .env.*
 !.env.example
+
+node_modules/
+web/dist/

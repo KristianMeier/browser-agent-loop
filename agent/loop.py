@@ -70,6 +70,7 @@ class Step:
     warning: str | None = None
     verification: dict | None = None
     safety_events: list[dict] = field(default_factory=list)
+    elements: list[dict] = field(default_factory=list)  # id, rolle, navn og placering (til UI'et)
 
     def action_text(self) -> str:
         if self.tool is None:
@@ -172,6 +173,7 @@ class Agent:
                 result=result, ok=ok, duration=round(time.monotonic() - t0, 2), usage=step_usage,
                 screenshot=shot, warning=warning, verification=verification,
                 safety_events=[asdict(e) for e in self.browser.safety.events[safety_before:]],
+                elements=[{k: e.get(k) for k in ("id", "role", "name", "box")} for e in obs.elements],
             )
             self.steps.append(step)
             self.tracer.record(step)

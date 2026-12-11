@@ -55,10 +55,11 @@ def main() -> None:
     import argparse
 
     parser = argparse.ArgumentParser(description="Server testsitene lokalt")
+    parser.add_argument("--host", default=HOST, help="0.0.0.0 i Docker, så andre containere kan nå siden")
     parser.add_argument("--port", type=int, default=8765)
     args = parser.parse_args()
-    print(f"Testsites kører på http://{HOST}:{args.port}  (Ctrl+C for at stoppe)")
-    uvicorn.run("testsites.app:app", host=HOST, port=args.port, log_level="warning")
+    print(f"Testsites kører på http://{args.host}:{args.port}  (Ctrl+C for at stoppe)")
+    uvicorn.run("testsites.app:app", host=args.host, port=args.port, log_level="warning")
 
 
 if __name__ == "__main__":

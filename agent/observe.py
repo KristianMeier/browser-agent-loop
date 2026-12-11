@@ -104,6 +104,7 @@ _OBSERVE_JS = r"""
     const id = elements.length + 1;
     el.setAttribute(idAttr, String(id));
     const tag = el.tagName.toLowerCase();
+    const r = el.getBoundingClientRect();
     const info = {
       id, role: role(el), name: accName(el), tag,
       type: tag === 'input' ? (el.type || 'text').toLowerCase() : null,
@@ -113,6 +114,8 @@ _OBSERVE_JS = r"""
       placeholder: el.getAttribute('placeholder'),
       disabled: !!el.disabled || el.getAttribute('aria-disabled') === 'true',
       href: tag === 'a' ? el.href : null,
+      // Placering i vinduet. Bruges kun af UI'et til at tegne numre oven på screenshottet.
+      box: [r.left, r.top, r.width, r.height].map(Math.round),
     };
     if (tag === 'input' || tag === 'textarea') {
       if (['checkbox', 'radio'].includes(info.type)) info.checked = el.checked;

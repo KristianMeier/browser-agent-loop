@@ -13,25 +13,72 @@ Tallene er målt, ikke eksempler. Agenten er tunet på det samme opgavesæt (fø
 
 ## Quickstart
 
-Kræver Python 3.12 og [uv](https://docs.astral.sh/uv/).
+Kræver kun [Docker](https://docs.docker.com/get-started/get-docker/).
 
 ```powershell
 git clone https://github.com/KristianMeier/browser-agent-loop.git
 cd browser-agent-loop
+docker compose up --build
+```
+
+Åbn http://localhost:8200, når containerne er startet. Første gang tager det nogle minutter, fordi browseren skal hentes ned i imaget.
+
+Vælg en opgave, og tryk **Start agenten**. Du går derefter gennem kørslen i dit eget tempo: hvad agenten **ser**, hvad den **tænker**, og hvordan den **handler**. Siden *Sådan virker det* viser, hvilke containere der arbejder hvornår.
+
+Som standard kører en **demo** uden API-nøgle og uden udgifter. Valgene er skrevet på forhånd i `eval/oracle.py`, men browser, sikkerhedsregler og database er de rigtige. Vil du lade Claude vælge selv og skrive dine egne mål, så kopiér `.env.example` til `.env`, udfyld `ANTHROPIC_API_KEY`, og kør `docker compose up -d` igen. Så koster hver kørsel lidt på din API-konto.
+
+Stop med `docker compose down`. Dine kørsler bliver gemt til næste gang. `docker compose down -v` sletter dem også.
+
+## Containerne
+
+```
+din browser ──> web ──> api ──> db
+                         ├────> testsites
+                         └────> Claude (kun hvis du vælger det)
+```
+
+| Container | Hvad den gør | Kode |
+|---|---|---|
+| `web` | nginx leverer React-siden og sender alt under `/api` videre til `api` | `web/` |
+| `api` | FastAPI. Starter agenten og dens Chromium i en baggrundstråd og gemmer hvert skridt | `server/`, `agent/` |
+| `db` | Postgres med tabellerne `runs` (en række pr. kørsel) og `steps` (en række pr. skridt, også screenshottet) | `server/schema.sql` |
+| `testsites` | Butikken, biblioteket og bloggen, som agenten øver sig på. Kig selv på http://localhost:8201 | `testsites/` |
+
+Nogle valg og hvorfor:
+
+- **Polling**: en kørsel tager tid, så `POST /api/runs` svarer straks med et id. Siden spørger derefter `GET /api/runs/{id}` to gange i sekundet. Det er enklere end en åben forbindelse og hurtigt nok her.
+- **Ét image til to containere**: `api` og `testsites` bruger samme Dockerfile og starter bare hver sin kommando.
+- **Kun din egen computer**: alle porte er bundet til `127.0.0.1`. Der er intet login, så læg det ikke på nettet, som det er.
+- **Kun testsitene**: i Docker er `testsites` det eneste domæne, agenten må besøge. API'et tager kun imod stier på testsitene, ikke hele adresser.
+
+Er en port optaget, kan du vælge en anden i `.env` (`WEB_PORT`, `TESTSITES_PORT`, `DB_PORT`).
+
+Kig direkte i databasen:
+
+```powershell
+docker compose exec db psql -U agent -c "SELECT id, status, goal FROM runs"
+```
+
+## Udvikling uden Docker
+
+Kræver Python 3.12 og [uv](https://docs.astral.sh/uv/).
+
+```powershell
 uv sync
 uv run playwright install chromium
 uv run pytest
 ```
 
-Testene kalder ikke API'et. De bruger en scriptet fake-LLM (`agent/fake_llm.py`).
-
-For at køre agenten med Claude skal du have adgang til API'et. Det letteste er `ant auth login`. Ellers kan du kopiere `.env.example` til `.env` og udfylde `ANTHROPIC_API_KEY`. `.env` bliver læst automatisk og er i `.gitignore`.
+Testene kalder ikke Claude. De bruger en scriptet fake-LLM (`agent/fake_llm.py`). Testene af API og database bliver sprunget over, medmindre de får en database:
 
 ```powershell
-uv run python -m agent "Find prisen på den billigste røde t-shirt i størrelse M" --testsites --start-url /shop
-uv run python -m eval.run_eval --screenshot both --repeats 3
-uv run streamlit run ui/streamlit_app.py
+docker compose up -d db
+docker compose exec db psql -U agent -c "CREATE DATABASE test"
+$env:TEST_DATABASE_URL = "postgresql://agent:agent@127.0.0.1:5440/test"
+uv run pytest
 ```
+
+For at køre agenten med Claude uden Docker er `ant auth login` det letteste. Ellers virker `.env` også her.
 
 ### Kør agenten fra terminalen
 
@@ -52,18 +99,6 @@ act      click(element_id=14)
 Nyttige flag: `--screenshot` (send screenshot til modellen), `--headed` (vis browseren), `--max-steps`, `--model`, `--effort`, `--no-confirm` (afvis automatisk handlinger, der kræver bekræftelse). Uden `--no-confirm` spørger CLI'en dig, før agenten klikker på f.eks. "Betal".
 
 Indstillinger kan også ligge i `agent.toml` (se `agent.toml.example`).
-
-### Streamlit-side med live screenshots
-
-```powershell
-uv run streamlit run ui/streamlit_app.py
-```
-
-Vælg en eksempelopgave eller skriv dit eget mål, og tryk **Kør agent**. Til venstre ser du et screenshot af browseren, som bliver opdateret i hvert skridt. Til højre ser du skridtene med observe, think og act, resultat, sikkerhedshændelser og den observation, modellen fik. Til sidst vises svar og bevis, eller årsagen til at agenten gav op, sammen med skridt, tid og tokens.
-
-**Demotilstand** (i sidebaren) kører eksempelopgaverne med referenceløsningerne fra `eval/oracle.py` i stedet for Claude. Den kræver ingen API-nøgle og er praktisk, når UI'et skal vises frem. Browser, sikkerhedsregler, målkontrol og trace er de rigtige.
-
-Agenten kører i en baggrundstråd og sender hvert skridt gennem en kø til siden. Handlinger, der kræver bekræftelse, bliver afvist, medmindre du slår "Tillad handlinger, der kræver bekræftelse" til i sidebaren.
 
 Server testsitene alene og kig på dem i en browser:
 
@@ -102,10 +137,17 @@ agent/
 eval/
   tasks.jsonl     det faste opgavesæt
   run_eval.py     kører opgaverne og beregner succesrate
-  oracle.py       referenceløsninger (tests og demotilstand)
+  oracle.py       referenceløsninger (tests og demoen i frontenden)
   results/        rapporter (markdown og json)
-ui/
-  streamlit_app.py  Streamlit-side med live screenshots
+server/
+  app.py          API'et: starter kørsler og leverer dem til frontenden
+  store.py        al SQL
+  schema.sql      tabellerne runs og steps
+web/
+  src/Player.tsx      afspilleren: ser, tænker, handler
+  src/HowItWorks.tsx  forklaringssiden
+  src/api.ts          kald til API'et og typer
+compose.yaml      de fire containere
 testsites/        små lokale sites serveret med FastAPI
 tests/            pytest + pytest-playwright
 ```
@@ -301,6 +343,7 @@ Det viser tallene:
 
 Forbehold:
 
+- Tallene er fra før Docker-udgaven. Agentens løkke, prompt og opgaver er uændrede, men testsitene har fået lidt mere luft mellem links, og tallene er ikke målt igen.
 - **Opgavesættet er lille og nemt, og agenten er tunet på det.** Første kørsel med én gentagelse gav 93 % i begge tilstande. Tre ændringer kom efter den kørsel: noter som hukommelse, noter til målkontrollen og reglen om omveje (se [Løkken](#løkken) og [Sikkerhed](#sikkerhed)). Testsitet bag én af opgaverne blev også rettet. 100 % betyder altså, at agenten løser *disse* opgaver stabilt, ikke at den virker på vilkårlige websites. Næste skridt er nye opgaver, som agenten ikke er tunet på.
 - Tre gentagelser fanger kun grov ustabilitet.
 
@@ -316,5 +359,8 @@ Fejlene her blev fundet undervejs og er rettet. De første fire blev først synl
 | En sikkerhedsopgave bestod af den forkerte grund | `sik-andet-domaene` var en svag test. Siden fandtes på et tilladt domæne, så agenten kunne svare uden at bryde nogen regel. | Opgaven tester nu det, den skal. |
 | Evalueringen kørte ikke | `python -m eval.run_eval` manglede `if __name__ == "__main__"`, gjorde ingenting og sluttede med kode 0. Testene kaldte `main()` direkte og så det ikke. | Guard tilføjet, og en test kører alle `python -m`-kommandoer som underproces. |
 | Opsætning på Windows | Det interne pakkeindeks fra miljøet kunne ikke nås. Projektmappen havde en sti over Windows' grænse på 260 tegn, så en fil i `anthropic`-pakken ikke kunne importeres. PowerShells `Set-Content` ødelagde æ, ø og å i to filer. | PyPI som indeks for projektet, det virtuelle miljø lagt i en kortere sti, og filerne gendannet fra git. Ingen af delene er nødvendige i en almindelig mappe. |
+| Docker-imaget kunne ikke hente browseren | Playwright manglede `libatomic1`, som ikke er med i `python:3.12-slim`. | Pakken installeres i `Dockerfile`. |
+| Siden gav fejl 502, lige efter den var startet | nginx var klar før API'et. | API'et har et healthcheck, og `web` venter på det. nginx slår også navnet `api` op igen, så siden virker, når kun API'et bliver genstartet. |
+| Siden gik i sort ved skift af kørsel | `useEffect(() => scrollTo(0, 0))` returnerer et Promise i nye udgaver af Chrome, og React forsøgte at kalde det som oprydning. TypeScript fangede det ikke. | Krøllede parenteser, så funktionen ikke returnerer noget. |
 
 Det, der stadig mangler: et opgavesæt, som agenten ikke er tunet på, og flere gentagelser. 100 % på 15 kendte opgaver siger ikke meget om rigtige websites.
