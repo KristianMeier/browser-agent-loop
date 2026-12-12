@@ -195,6 +195,11 @@ function Act({ step, demo }: { step: Step; demo: boolean }) {
   )
 }
 
+function price(usd: number) {
+  if (!usd) return 'Prisen blev ikke oplyst.'
+  return `Det kostede ${(usd * 100).toLocaleString('da-DK', { maximumSignificantDigits: 2 })} amerikanske cent.`
+}
+
 function Result({ run }: { run: RunWithSteps }) {
   const done = run.status === 'done'
   const n = (x: number) => x.toLocaleString('da-DK', { maximumFractionDigits: 1 })
@@ -205,9 +210,9 @@ function Result({ run }: { run: RunWithSteps }) {
       {done && <p>Beviset på siden: “{run.evidence}”</p>}
       <p className="hint">
         {run.steps.length} skridt{run.seconds !== null && ` på ${n(run.seconds)} sekunder`}.
-        {run.mode === 'claude'
-          ? ` Claude læste ${n(run.input_tokens)} tokens og skrev ${n(run.output_tokens)}.`
-          : ' Det var en demo, så Claude blev ikke kaldt.'}
+        {run.mode === 'ai'
+          ? ` ${run.model} læste ${n(run.input_tokens)} tokens og skrev ${n(run.output_tokens)}. ${price(run.cost_usd)}`
+          : ' Det var en demo, så der blev ikke kaldt en AI-model.'}
       </p>
     </div>
   )

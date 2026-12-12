@@ -10,7 +10,8 @@ const GROUPS: [string, (t: Task) => boolean][] = [
 type Props = { info: Info; busy: boolean; onStart: (run: NewRun) => Promise<void> }
 
 export function TaskPicker({ info, busy, onStart }: Props) {
-  const [mode, setMode] = useState<'demo' | 'claude'>('demo')
+  const [mode, setMode] = useState<'demo' | 'ai'>('demo')
+  const [model, setModel] = useState(info.models[0].id)
   const [taskId, setTaskId] = useState(info.tasks[0].id) // '' betyder "skriv dit eget mål"
   const [goal, setGoal] = useState('')
   const [startUrl, setStartUrl] = useState('/shop')
@@ -25,7 +26,8 @@ export function TaskPicker({ info, busy, onStart }: Props) {
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     setSending(true)
-    await onStart(task ? { mode, task_id: task.id } : { mode, goal, start_url: startUrl })
+    const what = task ? { task_id: task.id } : { goal, start_url: startUrl }
+    await onStart(mode === 'ai' ? { mode, model, ...what } : { mode, ...what })
     setSending(false)
   }
 
@@ -33,7 +35,7 @@ export function TaskPicker({ info, busy, onStart }: Props) {
     <form onSubmit={submit} className="picker">
       <label htmlFor="task">Opgave</label>
       <select id="task" value={taskId} onChange={(e) => setTaskId(e.target.value)}>
-        {mode === 'claude' && <option value="">Skriv dit eget mål</option>}
+        {mode === 'ai' && <option value="">Skriv dit eget mål</option>}
         {GROUPS.map(([label, match]) => (
           <optgroup key={label} label={label}>
             {info.tasks.filter(match).map((t) => (
@@ -72,18 +74,29 @@ export function TaskPicker({ info, busy, onStart }: Props) {
           </span>
         </label>
         <label>
-          <input type="radio" name="mode" checked={mode === 'claude'} disabled={!info.claude_available}
-            onChange={() => setMode('claude')} />
+          <input type="radio" name="mode" checked={mode === 'ai'} disabled={!info.ai_available}
+            onChange={() => setMode('ai')} />
           <span>
-            Claude
+            AI-model
             <small>
-              {info.claude_available
-                ? `${info.model} vælger selv hvert skridt. Koster lidt på din API-konto.`
-                : 'Kræver en API-nøgle. Skriv den i filen .env, og kør docker compose up -d igen.'}
+              {info.ai_available
+                ? 'Modellen vælger selv hvert skridt. Koster lidt på din OpenRouter-konto.'
+                : 'Kræver en nøgle til OpenRouter. Skriv den i filen .env, og kør docker compose up -d igen.'}
             </small>
           </span>
         </label>
       </fieldset>
+      {mode === 'ai' && (
+        <>
+          <label htmlFor="model">Model</label>
+          <select id="model" value={model} onChange={(e) => setModel(e.target.value)}>
+            {info.models.map((m) => (
+              <option key={m.id} value={m.id}>{m.name}</option>
+            ))}
+          </select>
+          <p className="hint">{info.models.find((m) => m.id === model)?.note}</p>
+        </>
+      )}
       <button className="primary" disabled={busy || sending}>{busy ? 'Agenten arbejder …' : 'Start agenten'}</button>
     </form>
   )

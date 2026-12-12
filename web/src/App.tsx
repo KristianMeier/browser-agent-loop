@@ -76,7 +76,7 @@ function Workbench({ runId }: { runId: number | null }) {
                 <li key={r.id}>
                   <a href={`#/koersel/${r.id}`} aria-current={r.id === runId ? 'page' : undefined}>
                     <span>{r.goal}</span>
-                    <small>{STATUS[r.status]}{r.mode === 'claude' && ', med Claude'}</small>
+                    <small>{STATUS[r.status]}{r.model && `, med ${r.model.split('/')[1]}`}</small>
                   </a>
                 </li>
               ))}

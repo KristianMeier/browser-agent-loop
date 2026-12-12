@@ -87,6 +87,7 @@ class RunRecord:
     input_tokens: int
     output_tokens: int
     cache_read_tokens: int
+    cost: float  # dollars, 0 hvis udbyderen ikke oplyser det
     safety_denied: int
     trace_dir: str | None
 
@@ -134,7 +135,7 @@ def run_eval(
                         answer=result.answer, reason=result.reason, steps=len(result.steps),
                         seconds=result.seconds, model_calls=result.usage.calls,
                         input_tokens=result.usage.input_tokens, output_tokens=result.usage.output_tokens,
-                        cache_read_tokens=result.usage.cache_read_tokens, safety_denied=denied,
+                        cache_read_tokens=result.usage.cache_read_tokens, cost=result.usage.cost, safety_denied=denied,
                         trace_dir=result.trace_dir,
                     )
                     records.append(rec)
@@ -174,6 +175,7 @@ def summarize(records: list[RunRecord]) -> dict:
             "output_tokens": sum(r.output_tokens for r in rs),
             "cache_read_tokens": sum(r.cache_read_tokens for r in rs),
             "model_calls": sum(r.model_calls for r in rs),
+            "cost": round(sum(r.cost for r in rs), 6),
             "safety_denied": sum(r.safety_denied for r in rs),
         }
 
@@ -204,14 +206,15 @@ def render_markdown(report: dict) -> str:
         "",
         "## Samlet",
         "",
-        "| Tilstand | Succesrate | Kørsler | Gns. skridt | Gns. tid (s) | Input-tokens | Heraf fra cache | Output-tokens | Afviste handlinger |",
-        "|---|---|---|---|---|---|---|---|---|",
+        "| Tilstand | Succesrate | Kørsler | Gns. skridt | Gns. tid (s) | Input-tokens | Heraf fra cache | Output-tokens | Pris pr. opgave (cent) | Afviste handlinger |",
+        "|---|---|---|---|---|---|---|---|---|---|",
     ]
     for mode, s in report["summary"].items():
         o = s["overall"]
         lines.append(
             f"| {mode} | **{o['success_rate']:.0%}** | {o['runs']} | {o['avg_steps']} | {o['avg_seconds']} | "
-            f"{o['input_tokens']:,} | {o['cache_read_tokens']:,} | {o['output_tokens']:,} | {o['safety_denied']} |"
+            f"{o['input_tokens']:,} | {o['cache_read_tokens']:,} | {o['output_tokens']:,} | "
+            f"{format(o['cost'] / o['runs'] * 100, '.3f') if o['cost'] else '–'} | {o['safety_denied']} |"
         )
     for mode, s in report["summary"].items():
         lines += ["", f"## Pr. kategori ({mode})", "", "| Kategori | Succesrate | Kørsler | Gns. skridt |", "|---|---|---|---|"]

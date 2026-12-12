@@ -20,7 +20,8 @@ def client(site_url, monkeypatch):
 
     monkeypatch.setattr(server, "store", Store(DSN))
     monkeypatch.setenv("TESTSITES_URL", site_url)
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "")  # ingen test må kalde API'et
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "")  # ingen test må kalde en rigtig model
+    monkeypatch.setenv("OPENROUTER_API_KEY", "")
     with TestClient(server.app) as c:
         yield c
 
@@ -59,13 +60,41 @@ def test_safety_denial_is_saved(client):
 
 @pytest.mark.parametrize("body, status", [
     ({"goal": "mit eget mål"}, 400),                                         # demo kan kun faste opgaver
-    ({"mode": "claude", "goal": "hej"}, 400),                                # ingen nøgle
+    ({"mode": "ai", "goal": "hej"}, 400),                                    # ingen nøgle
     ({"task_id": "findes-ikke"}, 404),
-    ({"mode": "claude", "goal": "x", "start_url": "https://example.com"}, 422),  # kun testsites
-    ({"mode": "claude", "goal": "x", "start_url": "//example.com"}, 422),
+    ({"mode": "ai", "goal": "x", "start_url": "https://example.com"}, 422),  # kun testsites
+    ({"mode": "ai", "goal": "x", "start_url": "//example.com"}, 422),
 ])
 def test_bad_requests(client, body, status):
     assert client.post("/api/runs", json=body).status_code == status
+
+
+def test_ai_run_uses_chosen_model(client, monkeypatch):
+    """Modelvalget når frem til agenten, og modellen og prisen bliver gemt."""
+    from agent.llm import Usage
+    from agent.loop import AgentResult
+    from server import app as server
+
+    seen = []
+
+    def fake_run_goal(goal, url, *, config, llm, **kwargs):
+        seen.append((config.model, config.verifier, llm))
+        usage = Usage(input_tokens=100, output_tokens=5, cache_read_tokens=900, calls=1, cost=0.0017)
+        return AgentResult(goal=goal, status="done", answer="svar", usage=usage)
+
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test")
+    monkeypatch.setattr(server, "run_goal", fake_run_goal)
+    model = server.MODELS[1]["id"]
+    run_id = client.post("/api/runs", json={"mode": "ai", "goal": "x", "model": model}).json()["id"]
+    for _ in range(100):
+        run = client.get(f"/api/runs/{run_id}").json()
+        if run["status"] != "running":
+            break
+        time.sleep(0.05)
+    assert seen == [(model, model, None)]
+    assert (run["model"], run["cost_usd"], run["input_tokens"]) == (model, 0.0017, 1000)
+    bad = client.post("/api/runs", json={"mode": "ai", "goal": "x", "model": "dyr/model"})
+    assert bad.status_code == 400
 
 
 def test_unknown_run(client):

@@ -42,6 +42,7 @@ def print_result(result: AgentResult) -> None:
     print(
         f"\n{len(result.steps)} skridt, {result.seconds:.1f} s, {u.calls} modelkald, "
         f"{u.input_tokens:,} input-tokens ({u.cache_read_tokens:,} fra cache), {u.output_tokens:,} output-tokens"
+        + (f", {u.cost * 100:.3f} cent" if u.cost else "")
     )
     if result.trace_dir:
         print(f"Trace: {Path(result.trace_dir) / 'report.html'}")

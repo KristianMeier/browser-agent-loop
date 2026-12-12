@@ -56,7 +56,7 @@ def test_tracer_writes_files(session, site_url, tmp_path):
     assert res["status"] == "done" and res["steps"] == 2
     report = (d / "report.html").read_text(encoding="utf-8")
     assert "DONE" in report and "fold ud" in report and "step-01.png" in report
-    assert json.loads((d / "meta.json").read_text(encoding="utf-8"))["config"]["model"] == "claude-sonnet-5-5"
+    assert json.loads((d / "meta.json").read_text(encoding="utf-8"))["config"]["model"] == AgentConfig().model
 
 
 def test_cli_end_to_end(tmp_path, capsys):

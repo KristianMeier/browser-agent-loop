@@ -34,7 +34,7 @@ def load_env_file(path: Path = DEFAULT_ENV_FILE) -> list[str]:
 @dataclass
 class AgentConfig:
     # Model
-    model: str = "claude-sonnet-5-5"
+    model: str = "anthropic/claude-haiku-5.5"  # med skråstreg: OpenRouter. Uden: direkte til Anthropic
     verifier_model: str | None = None  # None = samme som model
     effort: str = "medium"  # low | medium | high | xhigh | max
     server_fallback: bool = True  # server-side fallback ved refusal (beta)

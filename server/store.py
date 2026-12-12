@@ -24,11 +24,11 @@ class Store:
         with self._connect() as c:
             c.execute(SCHEMA)
 
-    def create_run(self, goal: str, start_url: str, mode: str) -> int:
+    def create_run(self, goal: str, start_url: str, mode: str, model: str | None = None) -> int:
         with self._connect() as c:
             row = c.execute(
-                "INSERT INTO runs (goal, start_url, mode) VALUES (%s, %s, %s) RETURNING id",
-                (goal, start_url, mode),
+                "INSERT INTO runs (goal, start_url, mode, model) VALUES (%s, %s, %s, %s) RETURNING id",
+                (goal, start_url, mode, model),
             ).fetchone()
             return row["id"]
 
@@ -48,9 +48,10 @@ class Store:
         with self._connect() as c:
             c.execute(
                 "UPDATE runs SET status=%s, answer=%s, evidence=%s, reason=%s, input_tokens=%s,"
-                " output_tokens=%s, seconds=%s WHERE id=%s",
+                " output_tokens=%s, cost_usd=%s, seconds=%s WHERE id=%s",
                 (result.status, result.answer, result.evidence, result.reason,
-                 result.usage.input_tokens, result.usage.output_tokens, result.seconds, run_id),
+                 result.usage.input_tokens + result.usage.cache_read_tokens + result.usage.cache_write_tokens,
+                 result.usage.output_tokens, result.usage.cost, result.seconds, run_id),
             )
 
     def fail_run(self, run_id: int, reason: str) -> None:

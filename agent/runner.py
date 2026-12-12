@@ -7,7 +7,7 @@ from typing import Callable
 
 from agent.browser import BrowserSession
 from agent.config import AgentConfig
-from agent.llm import LLM, ClaudeLLM
+from agent.llm import LLM, make_llm
 from agent.loop import Agent, AgentResult, Step
 from agent.safety import ConfirmFn, SafetyPolicy
 from agent.trace import NullTracer, Tracer
@@ -40,5 +40,5 @@ def run_goal(
         safety = SafetyPolicy(config.allowed_domains, confirm)
         browser = stack.enter_context(BrowserSession.launch(config, safety))
         tracer = Tracer(config.runs_dir, trace_name) if trace else NullTracer()
-        agent = Agent(browser, llm or ClaudeLLM(config), config, tracer, on_step)
+        agent = Agent(browser, llm or make_llm(config), config, tracer, on_step)
         return agent.run(goal, start_url)

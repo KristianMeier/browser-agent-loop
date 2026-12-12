@@ -1,7 +1,7 @@
 # Kopiér til agent.toml og ret. Alle nøgler er valgfrie (standarder står i agent/config.py).
 
-model = "claude-sonnet-5-5"
-# verifier_model = "claude-haiku-5-5"   # egen model til extract og målkontrol
+model = "anthropic/claude-haiku-5.5"   # via OpenRouter. "claude-sonnet-5-5" går direkte til Anthropic
+# verifier_model = "qwen/qwen4-35b-a3b"   # egen model til extract og målkontrol
 effort = "medium"
 server_fallback = true
 

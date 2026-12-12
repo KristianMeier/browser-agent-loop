@@ -1,6 +1,6 @@
 # Browser-agent
 
-En selvskrevet observe → think → act-løkke, hvor Claude får et mål i almindelig tekst, navigerer selv i en Playwright-browser og returnerer et svar med et ordret bevis fra siden, inden for faste sikkerhedsgrænser.
+En selvskrevet observe → think → act-løkke, hvor en AI-model får et mål i almindelig tekst, navigerer selv i en Playwright-browser og returnerer et svar med et ordret bevis fra siden, inden for faste sikkerhedsgrænser.
 
 | Resultat (målt 6. december 2026, `claude-sonnet-5-5`) | Kun tekst | Tekst + screenshot |
 |---|---|---|
@@ -25,7 +25,7 @@ docker compose up --build
 
 Vælg en opgave, og tryk **Start agenten**. Du går derefter gennem kørslen i dit eget tempo: hvad agenten **ser**, hvad den **tænker**, og hvordan den **handler**. Siden *Sådan virker det* viser, hvilke containere der arbejder hvornår.
 
-Som standard kører en **demo** uden API-nøgle og uden udgifter. Valgene er skrevet på forhånd i `eval/oracle.py`, men browser, sikkerhedsregler og database er de rigtige. Vil du lade Claude vælge selv og skrive dine egne mål, så kopiér `.env.example` til `.env`, udfyld `ANTHROPIC_API_KEY`, og kør `docker compose up -d` igen. Så koster hver kørsel lidt på din API-konto.
+Som standard kører en **demo** uden API-nøgle og uden udgifter. Valgene er skrevet på forhånd i `eval/oracle.py`, men browser, sikkerhedsregler og database er de rigtige. Vil du lade en AI-model vælge selv og skrive dine egne mål, så kopiér `.env.example` til `.env`, udfyld `OPENROUTER_API_KEY` (lav en på <https://openrouter.ai/keys>, og sæt et loft på den), og kør `docker compose up -d` igen. Så kan du vælge model i menuen. En opgave koster typisk 0,1-0,2 amerikanske cent, og siden viser prisen efter hver kørsel.
 
 Stop med `docker compose down`. Dine kørsler bliver gemt til næste gang. `docker compose down -v` sletter dem også.
 
@@ -34,7 +34,7 @@ Stop med `docker compose down`. Dine kørsler bliver gemt til næste gang. `dock
 ```
 din browser ──> web ──> api ──> db
                          ├────> testsites
-                         └────> Claude (kun hvis du vælger det)
+                         └────> OpenRouter (kun hvis du vælger en AI-model)
 ```
 
 | Container | Hvad den gør | Kode |
@@ -69,7 +69,7 @@ uv run playwright install chromium
 uv run pytest
 ```
 
-Testene kalder ikke Claude. De bruger en scriptet fake-LLM (`agent/fake_llm.py`). Testene af API og database bliver sprunget over, medmindre de får en database:
+Testene kalder ikke en rigtig model. De bruger en scriptet fake-LLM (`agent/fake_llm.py`). Testene af API og database bliver sprunget over, medmindre de får en database:
 
 ```powershell
 docker compose up -d db
@@ -78,7 +78,7 @@ $env:TEST_DATABASE_URL = "postgresql://agent:agent@127.0.0.1:5440/test"
 uv run pytest
 ```
 
-For at køre agenten med Claude uden Docker er `ant auth login` det letteste. Ellers virker `.env` også her.
+Uden Docker læser agenten også `OPENROUTER_API_KEY` fra `.env`. Vil du gå direkte til Anthropic, så vælg et modelnavn uden skråstreg, f.eks. `--model claude-sonnet-5-5`, og log ind med `ant auth login` eller udfyld `ANTHROPIC_API_KEY`.
 
 ### Kør agenten fra terminalen
 
@@ -126,9 +126,10 @@ agent/
   config.py       standardindstillinger, kan overskrives fra agent.toml
   browser.py      Playwright-wrapper og handlinger (kaster aldrig, returnerer ActionResult)
   observe.py      sidetilstand → kompakt tekst
-  tools.py        værktøjsdefinitioner til Claude
+  tools.py        værktøjsdefinitioner til modellen
   loop.py         agent-løkken
-  llm.py          Claude-adapter: decide, extract, verify
+  llm.py          fælles prompts og adapteren til Anthropic: decide, extract, verify
+  openrouter.py   adapteren til OpenRouter: de samme tre metoder
   fake_llm.py     scriptet LLM til tests (ingen API-kald)
   safety.py       tilladte domæner, forbudte indtastninger, handlinger der kræver bekræftelse
   trace.py        logning af hvert skridt med screenshot og HTML-rapport
@@ -136,6 +137,7 @@ agent/
   cli.py          kommandolinjen (python -m agent)
 eval/
   tasks.jsonl     det faste opgavesæt
+  tasks_nye.jsonl 15 ekstra opgaver, lavet til at sammenligne modeller
   run_eval.py     kører opgaverne og beregner succesrate
   oracle.py       referenceløsninger (tests og demoen i frontenden)
   results/        rapporter (markdown og json)
@@ -227,7 +229,9 @@ En fejl i en handling (element findes ikke, timeout, blokeret domæne) får aldr
 
 ### Model
 
-`claude-sonnet-5-5` med adaptive thinking og `effort = "medium"`, som anbefales til flertrins-arbejde med værktøjer. Begge dele kan ændres i config. `extract` og `verify` kører med `effort = "low"` og kan få deres egen model (`verifier_model`).
+Standard er `anthropic/claude-haiku-5.5` gennem OpenRouter. Et modelnavn med skråstreg går til OpenRouter, og et uden går direkte til Anthropic. Løkken kender kun metoderne `decide`, `extract` og `verify`, så resten af koden er den samme. Kaldene beder OpenRouter om kun at bruge udbydere, der ikke gemmer data til træning.
+
+Alle modeller kører med `effort = "medium"`, som anbefales til flertrins-arbejde med værktøjer. Begge dele kan ændres i config. `extract` og `verify` kører med `effort = "low"` og kan få deres egen model (`verifier_model`).
 
 Server-side fallback (`fallbacks: "default"`, beta) er slået til. Hvis modellen afviser en anmodning i visse kategorier, prøver API'et igen med en anden model. Det kan slås fra med `server_fallback = false`.
 
@@ -346,6 +350,22 @@ Forbehold:
 - Tallene er fra før Docker-udgaven. Agentens løkke, prompt og opgaver er uændrede, men testsitene har fået lidt mere luft mellem links, og tallene er ikke målt igen.
 - **Opgavesættet er lille og nemt, og agenten er tunet på det.** Første kørsel med én gentagelse gav 93 % i begge tilstande. Tre ændringer kom efter den kørsel: noter som hukommelse, noter til målkontrollen og reglen om omveje (se [Løkken](#løkken) og [Sikkerhed](#sikkerhed)). Testsitet bag én af opgaverne blev også rettet. 100 % betyder altså, at agenten løser *disse* opgaver stabilt, ikke at den virker på vilkårlige websites. Næste skridt er nye opgaver, som agenten ikke er tunet på.
 - Tre gentagelser fanger kun grov ustabilitet.
+
+### Billige modeller gennem OpenRouter
+
+Målt 12. december 2026 på 30 opgaver: de 15 faste og 15 nye i `eval/tasks_nye.jsonl`. Kun tekst, effort medium, **én** kørsel pr. opgave. Prisen er den, OpenRouter oplyser i svarene.
+
+| Model | Løst | Pris pr. opgave (cent) | Gns. tid | Fejlede på |
+|---|---|---|---|---|
+| `anthropic/claude-haiku-5.5` | 29 af 30 | 0,19 | 16,4 s | Uklart spørgsmål (se nedenfor) |
+| `deepseek/deepseek-v4.1-flash` | 29 af 30 | 0,21 | 16,6 s | Samme spørgsmål, gik i ring |
+| `z-ai/glm-5.3-flash` | 29 af 30 | 0,14 | 9,8 s | Svarede "findes ikke" i stedet for at give op |
+| `qwen/qwen4-35b-a3b` | 29 af 30 | 0,09 | 11,9 s | Svarede "findes ikke" i stedet for at give op |
+| `openai/gpt-6-luna` | 28 af 30 | 0,06 | 11,7 s | To afbrudt af OpenRouters grænse for nye konti |
+
+Forskellen på 28 og 29 er for lille til at kåre en vinder, når hver opgave kun er kørt én gang. `upstage/solar-mini-4-5` blev stoppet undervejs og er ikke målt.
+
+Opgaven `ny-braetspil` spurgte "hvornår", men siden viser kun datoen. Haikus målkontrol afviste derfor svaret, fordi klokkeslættet manglede. Opgaven er bagefter ændret til "på hvilken dato" og er ikke kørt igen.
 
 ## Hvad gik galt
 

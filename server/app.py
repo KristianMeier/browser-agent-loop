@@ -30,12 +30,22 @@ from server.store import Store
 log = logging.getLogger("uvicorn.error")
 
 TASKS = {t["id"]: t for t in load_tasks()}
+# Modellerne i menuen. Tallene er målt på 30 opgaver den 12. december 2026, se README.
+MODELS = [
+    {"id": "anthropic/claude-haiku-5.5", "name": "Claude Haiku 5.5",
+     "note": "Standardvalget. Løste 29 af 30 opgaver til ca. 0,19 cent pr. opgave."},
+    {"id": "qwen/qwen4-35b-a3b", "name": "Qwen4 35B",
+     "note": "Det billige valg. Løste 29 af 30 opgaver til ca. 0,09 cent pr. opgave."},
+    {"id": "z-ai/glm-5.3-flash", "name": "GLM 5.3 Flash",
+     "note": "Den hurtigste i testen. Løste 29 af 30 opgaver til ca. 0,14 cent pr. opgave."},
+]
 store = Store(os.environ.get("DATABASE_URL", "postgresql://agent:agent@127.0.0.1:5440/agent"))
 busy = threading.Lock()  # én kørsel ad gangen: hver kørsel starter sin egen browser
 
 
 class NewRun(BaseModel):
-    mode: Literal["demo", "claude"] = "demo"
+    mode: Literal["demo", "ai"] = "demo"
+    model: str | None = None  # en af modellerne i MODELS
     task_id: str | None = None
     goal: str | None = Field(None, max_length=500)
     start_url: str = Field("/shop", pattern=r"^/([^/].*)?$", max_length=200)  # kun stier på testsitene
@@ -51,8 +61,8 @@ def testsites_url() -> str:
     return url
 
 
-def claude_available() -> bool:
-    return bool(os.environ.get("ANTHROPIC_API_KEY"))
+def ai_available() -> bool:
+    return bool(os.environ.get("OPENROUTER_API_KEY"))
 
 
 @asynccontextmanager
@@ -67,18 +77,19 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Browser-agent", lifespan=lifespan)
 
 
-def execute(run_id: int, goal: str, start_url: str, task: dict | None, mode: str) -> None:
+def execute(run_id: int, goal: str, start_url: str, task: dict | None, model: str | None) -> None:
     """Kører i en baggrundstråd, fra browseren starter, til resultatet er gemt."""
     try:
         with tempfile.TemporaryDirectory() as tmp:  # screenshots ender i databasen
             config = replace(
-                app.state.config, runs_dir=tmp, headless=True,
+                app.state.config, runs_dir=tmp, headless=True, model=model or app.state.config.model,
+                verifier_model=None,
                 viewport_width=960, viewport_height=700,  # mindre vindue, så teksten kan læses i frontenden
                 allowed_domains=[urlparse(app.state.site).hostname],
             )
             result = run_goal(
                 goal, app.state.site + start_url, config=config,
-                llm=oracle_llm(task, config) if mode == "demo" else None,
+                llm=None if model else oracle_llm(task, config),  # uden model er det en demo
                 on_step=lambda step: store.add_step(run_id, step),
             )
             store.finish_run(run_id, result)
@@ -93,8 +104,8 @@ def execute(run_id: int, goal: str, start_url: str, task: dict | None, mode: str
 def info() -> dict:
     config = app.state.config
     return {
-        "claude_available": claude_available(),
-        "model": config.model,
+        "ai_available": ai_available(),
+        "models": MODELS,
         "max_steps": config.max_steps,
         "tasks": [{k: t[k] for k in ("id", "category", "goal", "start_url", "expect", "why")} for t in TASKS.values()],
     }
@@ -106,9 +117,12 @@ def create_run(new: NewRun) -> dict:
     if new.task_id and not task:
         raise HTTPException(404, "Opgaven findes ikke.")
     if new.mode == "demo" and not task:
-        raise HTTPException(400, "Demoen kan kun køre de faste opgaver. Vælg Claude for at skrive dit eget mål.")
-    if new.mode == "claude" and not claude_available():
+        raise HTTPException(400, "Demoen kan kun køre de faste opgaver. Vælg en AI-model for at skrive dit eget mål.")
+    model = (new.model or MODELS[0]["id"]) if new.mode == "ai" else None
+    if model and not ai_available():
         raise HTTPException(400, "Der er ingen API-nøgle. Skriv den i .env, og start containerne igen.")
+    if model and model not in {m["id"] for m in MODELS}:
+        raise HTTPException(400, "Den model kan ikke vælges her.")
     goal = task["goal"] if task else (new.goal or "").strip()
     if not goal:
         raise HTTPException(400, "Skriv et mål til agenten.")
@@ -116,8 +130,8 @@ def create_run(new: NewRun) -> dict:
         raise HTTPException(409, "Agenten er allerede i gang. Vent, til den er færdig.")
     try:
         start_url = task["start_url"] if task else new.start_url
-        run_id = store.create_run(goal, start_url, new.mode)
-        threading.Thread(target=execute, args=(run_id, goal, start_url, task, new.mode), daemon=True).start()
+        run_id = store.create_run(goal, start_url, new.mode, model)
+        threading.Thread(target=execute, args=(run_id, goal, start_url, task, model), daemon=True).start()
     except Exception:
         busy.release()
         raise

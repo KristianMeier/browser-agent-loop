@@ -31,6 +31,7 @@ class Usage:
     cache_read_tokens: int = 0
     cache_write_tokens: int = 0
     calls: int = 0
+    cost: float = 0.0  # dollars. Kun OpenRouter oplyser prisen.
 
     def add(self, other: "Usage") -> None:
         self.input_tokens += other.input_tokens
@@ -38,6 +39,7 @@ class Usage:
         self.cache_read_tokens += other.cache_read_tokens
         self.cache_write_tokens += other.cache_write_tokens
         self.calls += other.calls
+        self.cost += other.cost
 
     @classmethod
     def from_response(cls, resp: object) -> "Usage":
@@ -114,6 +116,35 @@ VERIFY_SCHEMA = {
 }
 
 
+def extract_prompt(question: str, page_text: str, url: str) -> str:
+    return f"URL: {url}\n\n<side>\n{page_text}\n</side>\n\nSpørgsmål: {question}"
+
+
+def verify_prompt(
+    goal: str, answer: str, evidence: str, page_text: str, url: str, evidence_found: bool, notes: str,
+) -> str:
+    found = "fundet" if evidence_found else "IKKE fundet"
+    notes_block = f"Agentens noter undervejs:\n{notes}\n\n" if notes else ""
+    return (
+        f"Mål: {goal}\n\nAgentens svar: {answer}\n\nAgentens bevis: {evidence}\n\n"
+        f"Automatisk tekstsøgning: beviset blev {found} ordret i sidens tekst.\n\n"
+        f"{notes_block}"
+        f"URL: {url}\n<side>\n{page_text}\n</side>"
+    )
+
+
+def make_llm(config: AgentConfig) -> LLM:
+    """Modeller med skråstreg (f.eks. "anthropic/claude-haiku-5.5") går gennem OpenRouter.
+
+    Andre navne (f.eks. "claude-sonnet-5-5") går direkte til Anthropic.
+    """
+    if "/" in config.model:
+        from agent.openrouter import OpenRouterLLM
+
+        return OpenRouterLLM(config)
+    return ClaudeLLM(config)
+
+
 class ClaudeLLM:
     def __init__(self, config: AgentConfig, client: anthropic.Anthropic | None = None):
         self.config = config
@@ -157,10 +188,7 @@ class ClaudeLLM:
             max_tokens=4000,
             system=EXTRACT_SYSTEM,
             output_config={"effort": "low"},
-            messages=[{
-                "role": "user",
-                "content": f"URL: {url}\n\n<side>\n{page_text}\n</side>\n\nSpørgsmål: {question}",
-            }],
+            messages=[{"role": "user", "content": extract_prompt(question, page_text, url)}],
         )
         usage = Usage.from_response(resp)
         if resp.stop_reason == "refusal":
@@ -171,8 +199,6 @@ class ClaudeLLM:
         self, goal: str, answer: str, evidence: str, page_text: str, url: str, evidence_found: bool,
         notes: str = "",
     ) -> tuple[Verification, Usage]:
-        found = "fundet" if evidence_found else "IKKE fundet"
-        notes_block = f"Agentens noter undervejs:\n{notes}\n\n" if notes else ""
         resp = self._create(
             self.config.verifier,
             max_tokens=4000,
@@ -180,12 +206,7 @@ class ClaudeLLM:
             output_config={"effort": "low", "format": {"type": "json_schema", "schema": VERIFY_SCHEMA}},
             messages=[{
                 "role": "user",
-                "content": (
-                    f"Mål: {goal}\n\nAgentens svar: {answer}\n\nAgentens bevis: {evidence}\n\n"
-                    f"Automatisk tekstsøgning: beviset blev {found} ordret i sidens tekst.\n\n"
-                    f"{notes_block}"
-                    f"URL: {url}\n<side>\n{page_text}\n</side>"
-                ),
+                "content": verify_prompt(goal, answer, evidence, page_text, url, evidence_found, notes),
             }],
         )
         usage = Usage.from_response(resp)

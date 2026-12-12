@@ -5,7 +5,7 @@ CREATE TABLE IF NOT EXISTS runs (
     id            BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     goal          TEXT NOT NULL,
     start_url     TEXT NOT NULL,
-    mode          TEXT NOT NULL CHECK (mode IN ('demo', 'claude')),
+    mode          TEXT NOT NULL CHECK (mode IN ('demo', 'ai')),
     status        TEXT NOT NULL DEFAULT 'running' CHECK (status IN ('running', 'done', 'fail')),
     answer        TEXT,
     evidence      TEXT,
@@ -15,6 +15,13 @@ CREATE TABLE IF NOT EXISTS runs (
     seconds       DOUBLE PRECISION,
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Kom til senere. Skrevet, så en database fra en ældre udgave bliver opdateret ved opstart.
+ALTER TABLE runs ADD COLUMN IF NOT EXISTS model TEXT;
+ALTER TABLE runs ADD COLUMN IF NOT EXISTS cost_usd DOUBLE PRECISION NOT NULL DEFAULT 0;
+ALTER TABLE runs DROP CONSTRAINT IF EXISTS runs_mode_check;
+UPDATE runs SET mode = 'ai' WHERE mode = 'claude';
+ALTER TABLE runs ADD CONSTRAINT runs_mode_check CHECK (mode IN ('demo', 'ai'));
 
 -- Én række pr. skridt. run_id peger på kørslen, og skridtene slettes sammen med den.
 CREATE TABLE IF NOT EXISTS steps (

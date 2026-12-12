@@ -10,7 +10,9 @@ export type Task = {
   why: string
 }
 
-export type Info = { claude_available: boolean; model: string; max_steps: number; tasks: Task[] }
+export type Model = { id: string; name: string; note: string }
+
+export type Info = { ai_available: boolean; models: Model[]; max_steps: number; tasks: Task[] }
 
 /** box er [venstre, top, bredde, højde] i pixels på screenshottet. */
 export type Element = { id: number; role: string; name: string; box: [number, number, number, number] }
@@ -34,19 +36,21 @@ export type Step = {
 export type Run = {
   id: number
   goal: string
-  mode: 'demo' | 'claude'
+  mode: 'demo' | 'ai'
+  model: string | null
   status: 'running' | 'done' | 'fail'
   answer: string | null
   evidence: string | null
   reason: string | null
   input_tokens: number
   output_tokens: number
+  cost_usd: number
   seconds: number | null
 }
 
 export type RunWithSteps = Run & { steps: Step[] }
 
-export type NewRun = { mode: 'demo' | 'claude'; task_id?: string; goal?: string; start_url?: string }
+export type NewRun = { mode: 'demo' | 'ai'; model?: string; task_id?: string; goal?: string; start_url?: string }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response

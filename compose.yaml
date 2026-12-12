@@ -15,7 +15,7 @@ services:
     environment:
       DATABASE_URL: postgresql://agent:agent@db:5432/agent
       TESTSITES_URL: http://testsites:8765
-    env_file:     # ANTHROPIC_API_KEY, hvis du vil køre med Claude
+    env_file:     # OPENROUTER_API_KEY, hvis du vil køre med en AI-model
       - path: .env
         required: false
     init: true    # rydder op efter browserens underprocesser

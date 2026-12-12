@@ -1,6 +1,6 @@
 import { useState } from 'react'
 
-type Box = 'browser' | 'web' | 'api' | 'db' | 'testsites' | 'claude'
+type Box = 'browser' | 'web' | 'api' | 'db' | 'testsites' | 'ai'
 
 const BOXES: Record<Box, { x: number; y: number; title: string; sub: string; outside?: boolean }> = {
   browser: { x: 10, y: 110, title: 'Din browser', sub: 'viser denne side', outside: true },
@@ -8,9 +8,9 @@ const BOXES: Record<Box, { x: number; y: number; title: string; sub: string; out
   api: { x: 400, y: 110, title: 'api', sub: 'Python og agenten' },
   db: { x: 600, y: 20, title: 'db', sub: 'Postgres' },
   testsites: { x: 600, y: 110, title: 'testsites', sub: 'butik og bibliotek' },
-  claude: { x: 600, y: 200, title: 'Claude', sub: 'hvis du vælger det', outside: true },
+  ai: { x: 600, y: 200, title: 'AI-model', sub: 'via OpenRouter', outside: true },
 }
-const LINES: [Box, Box][] = [['browser', 'web'], ['web', 'api'], ['api', 'db'], ['api', 'testsites'], ['api', 'claude']]
+const LINES: [Box, Box][] = [['browser', 'web'], ['web', 'api'], ['api', 'db'], ['api', 'testsites'], ['api', 'ai']]
 
 const JOURNEY: { title: string; text: string; file: string; boxes: Box[] }[] = [
   {
@@ -33,9 +33,9 @@ const JOURNEY: { title: string; text: string; file: string; boxes: Box[] }[] = [
   },
   {
     title: 'Agenten vælger næste skridt',
-    text: 'Claude får målet, de tidligere noter og sidens tekst og svarer med ét værktøj. I demoen kommer valget fra eval/oracle.py i stedet.',
-    file: 'agent/llm.py',
-    boxes: ['api', 'claude'],
+    text: 'AI-modellen får målet, de tidligere noter og sidens tekst og svarer med ét værktøj. I demoen kommer valget fra eval/oracle.py i stedet.',
+    file: 'agent/openrouter.py',
+    boxes: ['api', 'ai'],
   },
   {
     title: 'Koden tjekker og udfører',
@@ -60,6 +60,7 @@ const JOURNEY: { title: string; text: string; file: string; boxes: Box[] }[] = [
 const WORDS: [string, string][] = [
   ['Agent', 'Et program, hvor en sprogmodel selv vælger næste skridt i en løkke, til målet er nået.'],
   ['Værktøj', 'En handling, modellen må bede om, f.eks. click eller type. Modellen vælger, og koden udfører.'],
+  ['OpenRouter', 'En tjeneste, der giver adgang til mange AI-modeller med én nøgle og én regning.'],
   ['Token', 'Den bid tekst, en sprogmodel læser og skriver i. Det er tokens, du betaler for.'],
   ['Image', 'En færdig pakke med et program og alt, det skal bruge. Opskriften står i en Dockerfile.'],
   ['Container', 'Et image, der kører, adskilt fra resten af din computer.'],
@@ -123,7 +124,7 @@ export function HowItWorks() {
           <h2>Hvorfor kan man stole på svaret?</h2>
           <p>
             Agenten skal aflevere et bevis sammen med svaret: et ordret uddrag fra siden. Koden søger efter uddraget, og når
-            Claude kører, vurderer et separat kald, om svaret passer til målet. Bliver det afvist, må agenten lede videre.
+            en AI-model kører, vurderer et separat kald, om svaret passer til målet. Bliver det afvist, må agenten lede videre.
           </p>
           <p>Det fanger mange fejl, men ikke alle. Kontrollen er også en sprogmodel og kan selv tage fejl.</p>
         </section>

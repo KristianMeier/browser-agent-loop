@@ -37,7 +37,7 @@ def test_decide_request_shape_and_parsing():
         ],
     )
     client, msgs = make_client(resp)
-    llm = ClaudeLLM(AgentConfig(), client)
+    llm = ClaudeLLM(AgentConfig(model="claude-sonnet-5-5"), client)
     d = llm.decide("system", [{"type": "text", "text": "hej"}], TOOLS)
     assert d.tool == "click" and d.args == {"element_id": 3, "note": "n"}
     assert d.usage.cache_read_tokens == 900
@@ -64,7 +64,7 @@ def test_no_fallback_for_unsupported_model():
 def test_refusal_is_reported():
     resp = NS(stop_reason="refusal", usage=usage(), content=[], stop_details=NS(category="cyber"))
     client, _ = make_client(resp)
-    d = ClaudeLLM(AgentConfig(), client).decide("s", [], TOOLS)
+    d = ClaudeLLM(AgentConfig(model="claude-sonnet-5-5"), client).decide("s", [], TOOLS)
     assert d.refusal == "cyber"
 
 
@@ -72,7 +72,7 @@ def test_verify_uses_structured_output():
     payload = {"evidence_on_page": True, "answers_goal": False, "reason": "mangler størrelse"}
     resp = NS(stop_reason="end_turn", usage=usage(), content=[NS(type="text", text=json.dumps(payload))])
     client, msgs = make_client(resp)
-    v, _ = ClaudeLLM(AgentConfig(), client).verify("mål", "svar", "bevis", "side", "http://x", True)
+    v, _ = ClaudeLLM(AgentConfig(model="claude-sonnet-5-5"), client).verify("mål", "svar", "bevis", "side", "http://x", True)
     assert not v.ok and v.reason == "mangler størrelse"
     fmt = msgs.calls[0]["output_config"]["format"]
     assert fmt["type"] == "json_schema" and fmt["schema"]["additionalProperties"] is False
