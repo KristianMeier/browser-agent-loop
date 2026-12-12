@@ -1,0 +1,2 @@
+# Databasen er én binær fil. Git må ikke lave linjeskift om i den eller prøve at flette den.
+*.db binary

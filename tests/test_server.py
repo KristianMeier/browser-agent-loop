@@ -1,24 +1,17 @@
-"""API og database sammen. Kræver Postgres (docker compose up -d db) og TEST_DATABASE_URL.
+"""API og database sammen. Hver test får sin egen tomme database i en midlertidig mappe."""
 
-Uden TEST_DATABASE_URL bliver testene sprunget over.
-"""
-
-import os
 import time
 
 import pytest
 from fastapi.testclient import TestClient
 
-DSN = os.environ.get("TEST_DATABASE_URL")
-pytestmark = pytest.mark.skipif(not DSN, reason="TEST_DATABASE_URL er ikke sat")
-
 
 @pytest.fixture
-def client(site_url, monkeypatch):
+def client(site_url, monkeypatch, tmp_path):
     from server import app as server
     from server.store import Store
 
-    monkeypatch.setattr(server, "store", Store(DSN))
+    monkeypatch.setattr(server, "store", Store(tmp_path / "data" / "test.db"))
     monkeypatch.setenv("TESTSITES_URL", site_url)
     monkeypatch.setenv("ANTHROPIC_API_KEY", "")  # ingen test må kalde en rigtig model
     monkeypatch.setenv("OPENROUTER_API_KEY", "")

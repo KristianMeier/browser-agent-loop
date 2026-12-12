@@ -4,6 +4,7 @@
 .git
 .venv
 runs
+data
 web
 tests
 eval/results

@@ -27,12 +27,12 @@ Vælg en opgave, og tryk **Start agenten**. Du går derefter gennem kørslen i d
 
 Som standard kører en **demo** uden API-nøgle og uden udgifter. Valgene er skrevet på forhånd i `eval/oracle.py`, men browser, sikkerhedsregler og database er de rigtige. Vil du lade en AI-model vælge selv og skrive dine egne mål, så kopiér `.env.example` til `.env`, udfyld `OPENROUTER_API_KEY` (lav en på <https://openrouter.ai/keys>, og sæt et loft på den), og kør `docker compose up -d` igen. Så kan du vælge model i menuen. En opgave koster typisk 0,1-0,2 amerikanske cent, og siden viser prisen efter hver kørsel.
 
-Stop med `docker compose down`. Dine kørsler bliver gemt til næste gang. `docker compose down -v` sletter dem også.
+Stop med `docker compose down`. Dine kørsler ligger i filen `data/agent.db` og ikke i Docker, så du kan slette alt i Docker uden at miste dem.
 
 ## Containerne
 
 ```
-din browser ──> web ──> api ──> db
+din browser ──> web ──> api ──> data/agent.db (en fil i projektet)
                          ├────> testsites
                          └────> OpenRouter (kun hvis du vælger en AI-model)
 ```
@@ -41,23 +41,43 @@ din browser ──> web ──> api ──> db
 |---|---|---|
 | `web` | nginx leverer React-siden og sender alt under `/api` videre til `api` | `web/` |
 | `api` | FastAPI. Starter agenten og dens Chromium i en baggrundstråd og gemmer hvert skridt | `server/`, `agent/` |
-| `db` | Postgres med tabellerne `runs` (en række pr. kørsel) og `steps` (en række pr. skridt, også screenshottet) | `server/schema.sql` |
 | `testsites` | Butikken, biblioteket og bloggen, som agenten øver sig på. Kig selv på http://localhost:8201 | `testsites/` |
 
 Nogle valg og hvorfor:
 
+- **SQLite i stedet for en databaseserver**: databasen er én fil, som ligger i Git sammen med koden. Tabellerne `runs` (en række pr. kørsel) og `steps` (en række pr. skridt, også screenshottet) står i `server/schema.sql`.
 - **Polling**: en kørsel tager tid, så `POST /api/runs` svarer straks med et id. Siden spørger derefter `GET /api/runs/{id}` to gange i sekundet. Det er enklere end en åben forbindelse og hurtigt nok her.
 - **Ét image til to containere**: `api` og `testsites` bruger samme Dockerfile og starter bare hver sin kommando.
 - **Kun din egen computer**: alle porte er bundet til `127.0.0.1`. Der er intet login, så læg det ikke på nettet, som det er.
 - **Kun testsitene**: i Docker er `testsites` det eneste domæne, agenten må besøge. API'et tager kun imod stier på testsitene, ikke hele adresser.
 
-Er en port optaget, kan du vælge en anden i `.env` (`WEB_PORT`, `TESTSITES_PORT`, `DB_PORT`).
+Er en port optaget, kan du vælge en anden i `.env` (`WEB_PORT`, `TESTSITES_PORT`).
 
 Kig direkte i databasen:
 
 ```powershell
-docker compose exec db psql -U agent -c "SELECT id, status, goal FROM runs"
+docker compose exec api python -m sqlite3 data/agent.db "SELECT id, status, goal FROM runs"
 ```
+
+### Flere computere
+
+Databasen følger med i Git. Hent den, før du går i gang, og gem den, når du er færdig:
+
+```powershell
+git pull
+docker compose up -d --build
+```
+
+```powershell
+docker compose down
+git add data/agent.db
+git commit -m "Gem kørsler"
+git push
+```
+
+Arbejd på én computer ad gangen. Git kan ikke flette to udgaver af databasen, så har begge computere nye kørsler, må du vælge den ene. `.env` med din nøgle følger **ikke** med, så den skal laves på hver computer.
+
+**Repoet er offentligt, og det er databasen i det derfor også.** Skriv ikke noget privat i dine egne mål, eller gør repoet privat.
 
 ## Udvikling uden Docker
 
@@ -69,14 +89,7 @@ uv run playwright install chromium
 uv run pytest
 ```
 
-Testene kalder ikke en rigtig model. De bruger en scriptet fake-LLM (`agent/fake_llm.py`). Testene af API og database bliver sprunget over, medmindre de får en database:
-
-```powershell
-docker compose up -d db
-docker compose exec db psql -U agent -c "CREATE DATABASE test"
-$env:TEST_DATABASE_URL = "postgresql://agent:agent@127.0.0.1:5440/test"
-uv run pytest
-```
+Testene kalder ikke en rigtig model. De bruger en scriptet fake-LLM (`agent/fake_llm.py`).
 
 Uden Docker læser agenten også `OPENROUTER_API_KEY` fra `.env`. Vil du gå direkte til Anthropic, så vælg et modelnavn uden skråstreg, f.eks. `--model claude-sonnet-5-5`, og log ind med `ant auth login` eller udfyld `ANTHROPIC_API_KEY`.
 
@@ -145,11 +158,13 @@ server/
   app.py          API'et: starter kørsler og leverer dem til frontenden
   store.py        al SQL
   schema.sql      tabellerne runs og steps
+data/
+  agent.db        databasen med dine kørsler (SQLite)
 web/
   src/Player.tsx      afspilleren: ser, tænker, handler
   src/HowItWorks.tsx  forklaringssiden
   src/api.ts          kald til API'et og typer
-compose.yaml      de fire containere
+compose.yaml      de tre containere
 testsites/        små lokale sites serveret med FastAPI
 tests/            pytest + pytest-playwright
 ```

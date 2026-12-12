@@ -13,14 +13,13 @@ services:
     build: .
     image: browser-agent-python
     environment:
-      DATABASE_URL: postgresql://agent:agent@db:5432/agent
       TESTSITES_URL: http://testsites:8765
     env_file:     # OPENROUTER_API_KEY, hvis du vil køre med en AI-model
       - path: .env
         required: false
+    volumes: ["./data:/app/data"]   # databasen er en fil i projektmappen, ikke i Docker
     init: true    # rydder op efter browserens underprocesser
     depends_on:
-      db: {condition: service_healthy}
       testsites: {condition: service_started}
     healthcheck:  # web venter, til API'et svarer
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/api/info')"]
@@ -32,19 +31,3 @@ services:
     build: .
     command: python -m testsites --host 0.0.0.0 --port 8765
     ports: ["127.0.0.1:${TESTSITES_PORT:-8201}:8765"]   # så du selv kan kigge på dem
-
-  db:             # gemmer kørsler og skridt
-    image: postgres:17-alpine
-    environment:
-      POSTGRES_USER: agent
-      POSTGRES_PASSWORD: agent       # kun til lokal brug
-      POSTGRES_DB: agent
-    ports: ["127.0.0.1:${DB_PORT:-5440}:5432"]   # ikke 5432, som andre databaser ofte bruger
-    volumes: ["db-data:/var/lib/postgresql/data"]
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U agent"]
-      interval: 2s
-      retries: 30
-
-volumes:
-  db-data:

@@ -15,6 +15,7 @@ import tempfile
 import threading
 from contextlib import asynccontextmanager
 from dataclasses import replace
+from pathlib import Path
 from typing import Literal
 from urllib.parse import urlparse
 
@@ -39,7 +40,7 @@ MODELS = [
     {"id": "z-ai/glm-5.3-flash", "name": "GLM 5.3 Flash",
      "note": "Den hurtigste i testen. Løste 29 af 30 opgaver til ca. 0,14 cent pr. opgave."},
 ]
-store = Store(os.environ.get("DATABASE_URL", "postgresql://agent:agent@127.0.0.1:5440/agent"))
+store = Store(Path(__file__).parent.parent / "data" / "agent.db")  # ligger i repoet
 busy = threading.Lock()  # én kørsel ad gangen: hver kørsel starter sin egen browser
 
 

@@ -6,7 +6,7 @@ const BOXES: Record<Box, { x: number; y: number; title: string; sub: string; out
   browser: { x: 10, y: 110, title: 'Din browser', sub: 'viser denne side', outside: true },
   web: { x: 205, y: 110, title: 'web', sub: 'nginx og React' },
   api: { x: 400, y: 110, title: 'api', sub: 'Python og agenten' },
-  db: { x: 600, y: 20, title: 'db', sub: 'Postgres' },
+  db: { x: 600, y: 20, title: 'Database', sub: 'filen data/agent.db', outside: true },
   testsites: { x: 600, y: 110, title: 'testsites', sub: 'butik og bibliotek' },
   ai: { x: 600, y: 200, title: 'AI-model', sub: 'via OpenRouter', outside: true },
 }
@@ -65,15 +65,16 @@ const WORDS: [string, string][] = [
   ['Image', 'En færdig pakke med et program og alt, det skal bruge. Opskriften står i en Dockerfile.'],
   ['Container', 'Et image, der kører, adskilt fra resten af din computer.'],
   ['Docker Compose', 'Starter flere containere sammen ud fra filen compose.yaml og lader dem finde hinanden på navn.'],
-  ['Volume', 'Et sted på disken, der overlever, når en container bliver slettet. Databasen ligger i et volume.'],
+  ['SQLite', 'En database, der er én fil og ikke et program for sig selv. Den ligger i projektmappen, så den overlever, at Docker bliver ryddet.'],
+  ['Volume', 'En mappe, der bliver delt med en container. Her får api mappen data fra projektet.'],
   ['API', 'De adresser, frontenden kan kalde for at hente eller ændre data, f.eks. /api/runs.'],
 ]
 
 const COMMANDS: [string, string][] = [
   ['docker compose ps', 'Se, hvilke containere der kører'],
   ['docker compose logs -f api', 'Følg med i, hvad API’et laver'],
-  ['docker compose exec db psql -U agent -c "SELECT id, status, goal FROM runs"', 'Kig direkte i tabellen med kørsler'],
-  ['docker compose exec db psql -U agent -c "SELECT run_id, number, tool, ok FROM steps"', 'Se skridtene, der hører til'],
+  ['docker compose exec api python -m sqlite3 data/agent.db "SELECT id, status, goal FROM runs"', 'Kig direkte i tabellen med kørsler'],
+  ['docker compose exec api python -m sqlite3 data/agent.db "SELECT run_id, number, tool, ok FROM steps"', 'Se skridtene, der hører til'],
 ]
 
 function Diagram({ lit }: { lit: Box[] }) {
@@ -106,7 +107,7 @@ export function HowItWorks() {
     <main className="how">
       <h1>Sådan virker det</h1>
       <p className="lead">
-        Projektet består af fire containere. Vælg et trin for at se, hvilke dele der arbejder, fra du trykker på start, til
+        Projektet består af tre containere og en database, der er en almindelig fil. Vælg et trin for at se, hvilke dele der arbejder, fra du trykker på start, til
         du ser et svar.
       </p>
       <Diagram lit={JOURNEY[at].boxes} />
