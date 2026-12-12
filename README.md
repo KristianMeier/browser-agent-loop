@@ -11,6 +11,8 @@ En selvskrevet observe → think → act-løkke, hvor en AI-model får et mål i
 
 Tallene er målt, ikke eksempler. Agenten er tunet på det samme opgavesæt (første kørsel gav 93 %), så se [Resultater](#resultater) og [Hvad gik galt](#hvad-gik-galt), før du læser for meget ind i 100 %.
 
+Skal du arbejde videre på projektet, så start med [HANDOVER.md](HANDOVER.md).
+
 ## Quickstart
 
 Kræver kun [Docker](https://docs.docker.com/get-started/get-docker/).
